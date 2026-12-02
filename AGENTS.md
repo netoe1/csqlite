@@ -23,6 +23,7 @@ Standard commands (once the `Makefile` is in place):
 
 ## Directory Layout
 
+- `specs/` — Specific feature and API specifications (Spec-Driven Development)
 - `include/csqlite/` — Public headers exposed to consumers (e.g., `csqlite.h`, `error.h`, `connection.h`, `query.h`, `schema.h`, `orm.h`)
 - `src/` — Library implementation (`.c`) and private internal headers
 - `tests/` — Unit and integration tests
@@ -41,9 +42,12 @@ Keep concerns cleanly separated across layers:
 
 ## Agent Workflow & Definition of Done
 
+This repository uses **Spec-Driven Development**: every new feature or public API must have a specific, unambiguous specification in `specs/` before implementation begins.
+
 Before finishing any task:
-1. Follow all modular rules in `.agents/rules/`.
-2. Keep diffs focused and minimal; avoid unrelated refactors.
-3. Ensure the project compiles cleanly with zero warnings (`-Werror`).
-4. Add or update unit tests for any new behavior or bug fix, and verify `make test` passes.
-5. Never leave stray `.db` or temporary files in the repository.
+1. Follow all modular rules in `.agents/rules/` (including Spec-Driven Development and commit guidelines).
+2. Ensure the implementation and tests strictly match the corresponding spec in `specs/`.
+3. Keep diffs focused and minimal; avoid unrelated refactors.
+4. Ensure the project compiles cleanly with zero warnings (`-Werror`).
+5. Add or update unit tests for any new behavior or bug fix, and verify `make test` passes.
+6. Never leave stray `.db` or temporary files in the repository.
