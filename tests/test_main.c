@@ -1,6 +1,7 @@
 #include "test_harness.h"
 
 void register_error_tests(csqlite_test_state *state);
+void register_connection_tests(csqlite_test_state *state);
 
 int main(int argc, char **argv)
 {
@@ -15,6 +16,7 @@ int main(int argc, char **argv)
                  state.program_name);
 
     register_error_tests(&state);
+    register_connection_tests(&state);
 
     passed = state.tests_run - state.tests_failed;
     if (state.tests_failed == 0) {
