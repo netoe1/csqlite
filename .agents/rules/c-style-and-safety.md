@@ -1,5 +1,11 @@
 # C Style, Naming, and Memory Safety Rules
 
+## Simplicity, Readability, and Efficiency
+- Prioritize **clean, simple, safe, and efficient** code that any developer can read, understand, and maintain.
+- Prefer straightforward, predictable solutions that work reliably over clever or complex abstractions that are fragile or hard to follow.
+- Keep functions small, focused on a single responsibility, with clear control flow and descriptive names.
+- Avoid premature optimization, macro magic, and unnecessary indirection.
+
 ## Language Standard & Warnings
 - Target **C11** (`-std=c11`). Avoid compiler-specific extensions unless guarded and strictly necessary.
 - Code must compile cleanly under `-Wall -Wextra -Werror -Wpedantic`.
