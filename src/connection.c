@@ -141,3 +141,52 @@ int csqlite_changes(const csqlite_conn *conn)
 
     return sqlite3_changes(conn->db);
 }
+
+bool csqlite_in_transaction(const csqlite_conn *conn)
+{
+    if (conn == NULL || conn->db == NULL) {
+        return false;
+    }
+
+    /* SQLite autocommit mode is 0 whenever an explicit transaction is active. */
+    return sqlite3_get_autocommit(conn->db) == 0;
+}
+
+csqlite_status csqlite_begin(csqlite_conn *conn)
+{
+    if (conn == NULL || conn->db == NULL) {
+        return CSQLITE_ERR_INVALID_ARG;
+    }
+
+    if (csqlite_in_transaction(conn)) {
+        return CSQLITE_ERR_STATE;
+    }
+
+    return csqlite_exec(conn, "BEGIN TRANSACTION;");
+}
+
+csqlite_status csqlite_commit(csqlite_conn *conn)
+{
+    if (conn == NULL || conn->db == NULL) {
+        return CSQLITE_ERR_INVALID_ARG;
+    }
+
+    if (!csqlite_in_transaction(conn)) {
+        return CSQLITE_ERR_STATE;
+    }
+
+    return csqlite_exec(conn, "COMMIT;");
+}
+
+csqlite_status csqlite_rollback(csqlite_conn *conn)
+{
+    if (conn == NULL || conn->db == NULL) {
+        return CSQLITE_ERR_INVALID_ARG;
+    }
+
+    if (!csqlite_in_transaction(conn)) {
+        return CSQLITE_ERR_STATE;
+    }
+
+    return csqlite_exec(conn, "ROLLBACK;");
+}

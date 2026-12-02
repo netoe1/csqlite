@@ -1,6 +1,7 @@
 #ifndef CSQLITE_CONNECTION_H
 #define CSQLITE_CONNECTION_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "csqlite/error.h"
@@ -55,5 +56,29 @@ int64_t csqlite_last_insert_rowid(const csqlite_conn *conn);
  * or DELETE statement on `conn`, or 0 if `conn` is NULL.
  */
 int csqlite_changes(const csqlite_conn *conn);
+
+/*
+ * Starts an explicit SQLite transaction (BEGIN TRANSACTION).
+ * Returns CSQLITE_ERR_STATE if a transaction is already active on `conn`.
+ */
+csqlite_status csqlite_begin(csqlite_conn *conn);
+
+/*
+ * Commits the currently active transaction on `conn`.
+ * Returns CSQLITE_ERR_STATE if no transaction is active.
+ */
+csqlite_status csqlite_commit(csqlite_conn *conn);
+
+/*
+ * Rolls back the currently active transaction on `conn`, reverting
+ * uncommitted changes. Returns CSQLITE_ERR_STATE if no transaction is active.
+ */
+csqlite_status csqlite_rollback(csqlite_conn *conn);
+
+/*
+ * Returns true if `conn` currently has an active (non-autocommit) transaction,
+ * or false if `conn` is NULL or in autocommit mode.
+ */
+bool csqlite_in_transaction(const csqlite_conn *conn);
 
 #endif /* CSQLITE_CONNECTION_H */
