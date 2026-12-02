@@ -7,6 +7,12 @@ Its goal is to provide a safe, ergonomic, and predictable C API for database con
 
 All code, comments, error messages, documentation, and agent rules in this repository must be written in **English**.
 
+## Core Engineering Principles
+
+- **Simple, safe, and efficient first**: Prioritize clean, readable, and maintainable C code that anyone can understand. Prefer a simple, safe, efficient implementation that works over a complex one that is fragile or hard to maintain.
+- **Repository-driven context**: Always read and feed back from the existing repository contents (specs, headers, implementation, tests, and rules) before designing or changing anything.
+- **Do not act on doubt**: If requirements, specs, edge cases, or design choices are unclear, **stop and ask the user** instead of guessing or executing changes.
+
 ## Tech Stack & Build
 
 - **Language**: C11 (`-std=c11`)
@@ -17,19 +23,19 @@ All code, comments, error messages, documentation, and agent rules in this repos
 
 Standard commands (once the `Makefile` is in place):
 - `make` — build the library
-- `make test` — build and run the test suite
-- `make ASAN=1 test` — run tests with AddressSanitizer and UndefinedBehaviorSanitizer
+- `make test` — build and run the full automated regression test suite
+- `make ASAN=1 test` — run the regression suite with AddressSanitizer and UndefinedBehaviorSanitizer
 - `make clean` — remove generated build artifacts
 
 ## Directory Layout
 
-- `specs/` — Specific feature and API specifications (Spec-Driven Development)
+- `specs/` — Specific feature and API specifications following `specs/TEMPLATE.md` (Spec-Driven Development)
 - `include/csqlite/` — Public headers exposed to consumers (e.g., `csqlite.h`, `error.h`, `connection.h`, `query.h`, `schema.h`, `orm.h`)
 - `src/` — Library implementation (`.c`) and private internal headers
-- `tests/` — Unit and integration tests
+- `tests/` — Automated unit and regression test suite
 - `examples/` — Small runnable usage examples
 - `build/` — Generated object files, libraries, and test binaries (gitignored)
-- `.agents/rules/` — Modular coding, SQLite/ORM, and testing rules
+- `.agents/rules/` — Modular coding, SQLite/ORM, SDD, commit, and testing rules
 - `backup/` — Archived legacy code; **do not modify, include, or build files from `backup/`**
 
 ## Architecture Principles
@@ -42,12 +48,16 @@ Keep concerns cleanly separated across layers:
 
 ## Agent Workflow & Definition of Done
 
-This repository uses **Spec-Driven Development**: every new feature or public API must have a specific, unambiguous specification in `specs/` before implementation begins.
+This repository uses **Spec-Driven Development** and **Automated Regression Testing**:
+- Always inspect existing repository files first and **never execute or implement when in doubt** — ask for clarification.
+- Every new feature must first have a specific specification written from `specs/TEMPLATE.md`.
+- Every new feature and bug fix must have automated regression tests in `tests/`.
+- A feature is only considered complete when the implementation matches the spec and **all** new and existing regression tests pass.
 
 Before finishing any task:
-1. Follow all modular rules in `.agents/rules/` (including Spec-Driven Development and commit guidelines).
+1. Follow all modular rules in `.agents/rules/` (including Spec-Driven Development, regression testing, simplicity/safety, and commit guidelines).
 2. Ensure the implementation and tests strictly match the corresponding spec in `specs/`.
-3. Keep diffs focused and minimal; avoid unrelated refactors.
+3. Keep code simple, readable, and diffs minimal; avoid unrelated refactors.
 4. Ensure the project compiles cleanly with zero warnings (`-Werror`).
-5. Add or update unit tests for any new behavior or bug fix, and verify `make test` passes.
+5. Verify the full automated regression suite passes (`make test` and `make ASAN=1 test`).
 6. Never leave stray `.db` or temporary files in the repository.
