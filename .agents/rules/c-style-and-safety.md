@@ -6,6 +6,12 @@
 - Keep functions small, focused on a single responsibility, with clear control flow and descriptive names.
 - Avoid premature optimization, macro magic, and unnecessary indirection.
 
+## Code Documentation & Comments
+- Write all comments in **English** to make the codebase easy to read and navigate for every developer.
+- Document every public header symbol (structs, enums, and functions) with concise comments explaining its purpose, parameter expectations, memory/resource ownership, and return values.
+- Add brief, pertinent comments in implementation files whenever a non-obvious invariant, SQLite quirk, error-mapping choice, or cleanup path would help a future reader.
+- Keep comments meaningful: explain intent, contracts, and edge cases rather than restating trivial C syntax.
+
 ## Language Standard & Warnings
 - Target **C11** (`-std=c11`). Avoid compiler-specific extensions unless guarded and strictly necessary.
 - Code must compile cleanly under `-Wall -Wextra -Werror -Wpedantic`.
