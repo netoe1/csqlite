@@ -10,6 +10,7 @@ All code, comments, error messages, documentation, and agent rules in this repos
 ## Core Engineering Principles
 
 - **Simple, safe, and efficient first**: Prioritize clean, readable, and maintainable C code that anyone can understand. Prefer a simple, safe, efficient implementation that works over a complex one that is fragile or hard to maintain.
+- **Helpful code documentation**: Document public APIs and pertinent implementation details with clear, concise English comments so developers can quickly understand contracts, ownership, and non-obvious behavior.
 - **Repository-driven context**: Always read and feed back from the existing repository contents (specs, headers, implementation, tests, and rules) before designing or changing anything.
 - **Do not act on doubt**: If requirements, specs, edge cases, or design choices are unclear, **stop and ask the user** instead of guessing or executing changes.
 
