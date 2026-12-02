@@ -1,0 +1,30 @@
+#include "test_harness.h"
+
+void register_error_tests(csqlite_test_state *state);
+
+int main(int argc, char **argv)
+{
+    csqlite_test_state state = {0};
+    int passed = 0;
+
+    state.program_name = (argc > 0 && argv[0] != NULL) ? argv[0] : "test_runner";
+    state.current_suite = "main";
+    state.current_test = "init";
+
+    console_info("[%s] starting automated regression test suite",
+                 state.program_name);
+
+    register_error_tests(&state);
+
+    passed = state.tests_run - state.tests_failed;
+    if (state.tests_failed == 0) {
+        console_success("[%s] summary: %d run, %d passed, 0 failed",
+                        state.program_name, state.tests_run, passed);
+        return 0;
+    }
+
+    console_error("[%s] summary: %d run, %d passed, %d failed",
+                  state.program_name, state.tests_run, passed,
+                  state.tests_failed);
+    return 1;
+}
