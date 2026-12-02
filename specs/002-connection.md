@@ -1,0 +1,95 @@
+# Spec 002: Connection Lifecycle
+
+- **Status**: Implemented
+- **Module**: `connection`
+
+## 1. Overview & Motivation
+All database operations in `csqlite` require a managed SQLite connection handle. This specification defines an opaque `csqlite_conn` handle that encapsulates `sqlite3*` lifecycle management, enforces foreign key constraints, exposes safe non-parameterized DDL execution, and provides clear error reporting without leaking SQLite headers into public consumers.
+
+## 2. Scope & Non-Goals
+### In Scope
+- Opaque `csqlite_conn` type.
+- Opening a database (`csqlite_open`) for both file paths and `":memory:"`, enabling `PRAGMA foreign_keys = ON;`.
+- Closing a database cleanly (`csqlite_close`).
+- Retrieving the last SQLite error message (`csqlite_last_error`).
+- Executing non-parameterized SQL statements (`csqlite_exec`) for DDL/pragmas.
+- Reading `csqlite_last_insert_rowid` and `csqlite_changes`.
+
+### Out of Scope (Non-Goals)
+- Explicit transaction helpers (`begin`, `commit`, `rollback`) — covered in `specs/003-transactions.md`.
+- Parameterized queries and prepared statement builders — covered in Phase 2.
+- Connection pooling or multi-threaded shared connection locking.
+
+## 3. Public C11 API
+```c
+/* Header: include/csqlite/connection.h */
+#ifndef CSQLITE_CONNECTION_H
+#define CSQLITE_CONNECTION_H
+
+#include <stdint.h>
+
+#include "csqlite/error.h"
+
+typedef struct csqlite_conn csqlite_conn;
+
+csqlite_status csqlite_open(const char *path, csqlite_conn **out_conn);
+csqlite_status csqlite_close(csqlite_conn *conn);
+const char *csqlite_last_error(const csqlite_conn *conn);
+csqlite_status csqlite_exec(csqlite_conn *conn, const char *sql);
+int64_t csqlite_last_insert_rowid(const csqlite_conn *conn);
+int csqlite_changes(const csqlite_conn *conn);
+
+#endif /* CSQLITE_CONNECTION_H */
+```
+
+## 4. Behavior & Invariants
+- `csqlite_open(path, out_conn)`:
+  - Sets `*out_conn = NULL` on entry (when `out_conn != NULL`).
+  - Validates `path != NULL`, `path[0] != '\0'`, and `out_conn != NULL`.
+  - Allocates `csqlite_conn` and opens the database with `sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL)`.
+  - Executes `PRAGMA foreign_keys = ON;` on the newly opened connection.
+  - On success, writes the allocated pointer into `*out_conn` and returns `CSQLITE_OK`.
+- `csqlite_close(conn)`:
+  - If `conn == NULL`, returns `CSQLITE_OK` (no-op).
+  - Calls `sqlite3_close(conn->db)`. If `SQLITE_BUSY` is returned (e.g., unfinalized statements), leaves `conn` intact and returns `CSQLITE_ERR_STATE`.
+  - On success, sets `conn->db = NULL`, frees `conn`, and returns `CSQLITE_OK`.
+- `csqlite_last_error(conn)`:
+  - If `conn == NULL` or `conn->db == NULL`, returns `"no active connection"`.
+  - Otherwise returns `sqlite3_errmsg(conn->db)`.
+- `csqlite_exec(conn, sql)`:
+  - Validates `conn != NULL`, `conn->db != NULL`, `sql != NULL`, and `sql[0] != '\0'`.
+  - Calls `sqlite3_exec(conn->db, sql, NULL, NULL, &errmsg)` and always calls `sqlite3_free(errmsg)`.
+  - Maps SQLite error codes to `csqlite_status`:
+    - `SQLITE_OK` -> `CSQLITE_OK`
+    - `SQLITE_CONSTRAINT` -> `CSQLITE_ERR_CONSTRAINT`
+    - `SQLITE_NOMEM` -> `CSQLITE_ERR_NOMEM`
+    - `SQLITE_IOERR` -> `CSQLITE_ERR_IO`
+    - Any other non-zero code -> `CSQLITE_ERR_SQL`
+- `csqlite_last_insert_rowid(conn)` and `csqlite_changes(conn)`:
+  - Return `0` when `conn == NULL` or `conn->db == NULL`.
+  - Otherwise delegate to `sqlite3_last_insert_rowid(conn->db)` and `sqlite3_changes(conn->db)`.
+
+## 5. Memory & Resource Ownership
+- `csqlite_open()` allocates `csqlite_conn` on the heap; the caller owns it and must release it with `csqlite_close()`.
+- If `sqlite3_open_v2()` or `PRAGMA foreign_keys = ON;` fails, `csqlite_open()` closes any non-`NULL` `sqlite3*` handle, frees `csqlite_conn`, and ensures `*out_conn == NULL`.
+- `csqlite_last_error()` returns a pointer managed by SQLite (or a static string literal); callers must never free it.
+
+## 6. Error Handling
+| Condition | Return Code | Side Effects / Cleanup |
+| :--- | :--- | :--- |
+| `path == NULL`, `path[0] == '\0'`, or `out_conn == NULL` | `CSQLITE_ERR_INVALID_ARG` | `*out_conn` set to `NULL` if non-`NULL` |
+| Allocation failure in `csqlite_open` | `CSQLITE_ERR_NOMEM` | `*out_conn` set to `NULL` |
+| `sqlite3_open_v2` or pragma failure | `CSQLITE_ERR_OPEN` | Partial handle closed and memory freed; `*out_conn = NULL` |
+| `csqlite_close(NULL)` | `CSQLITE_OK` | No-op |
+| `sqlite3_close` returns `SQLITE_BUSY` | `CSQLITE_ERR_STATE` | Connection remains open and valid |
+| Invalid args to `csqlite_exec` | `CSQLITE_ERR_INVALID_ARG` | No SQL executed |
+| Constraint violation in `csqlite_exec` | `CSQLITE_ERR_CONSTRAINT` | SQLite error string freed |
+| SQL syntax/runtime error in `csqlite_exec` | `CSQLITE_ERR_SQL` | SQLite error string freed |
+
+## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] **Happy path**: Open `":memory:"`, create a table, insert a row, verify `csqlite_last_insert_rowid() == 1` and `csqlite_changes() == 1`, close cleanly.
+- [x] **Foreign keys enabled**: Create parent/child tables with `FOREIGN KEY`, attempt inserting an orphan child row, verify `CSQLITE_ERR_CONSTRAINT`.
+- [x] **Error paths (`csqlite_open`)**: `NULL` path, empty `""` path, `NULL` out_conn, and invalid directory path (`/nonexistent_dir_csqlite/test.db`) all return expected error codes and leave `*out_conn == NULL`.
+- [x] **Error paths (`csqlite_exec` & `csqlite_last_error`)**: `NULL` conn, `NULL` sql, empty `""` sql, invalid SQL syntax returns `CSQLITE_ERR_SQL` and populates non-empty `csqlite_last_error(conn)`; `csqlite_last_error(NULL)` returns `"no active connection"`.
+- [x] **Null-safe helpers**: `csqlite_close(NULL)` returns `CSQLITE_OK`; `csqlite_last_insert_rowid(NULL) == 0`; `csqlite_changes(NULL) == 0`.
+- [x] **Regression check**: All existing (`error`) and new (`connection`) tests pass under `make test` and `make ASAN=1 test` with zero warnings and zero leaks.
