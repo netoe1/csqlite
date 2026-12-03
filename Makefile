@@ -43,7 +43,7 @@ $(BUILD_DIR)/src/%.o: src/%.c
 
 $(BUILD_DIR)/tests/%.o: tests/%.c
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -Isrc $(DEPFLAGS) -c $< -o $@
 
 $(TEST_TARGET): $(TEST_OBJS) $(LIB_TARGET)
 	@mkdir -p $(@D)
