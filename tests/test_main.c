@@ -3,6 +3,7 @@
 void register_error_tests(csqlite_test_state *state);
 void register_connection_tests(csqlite_test_state *state);
 void register_transaction_tests(csqlite_test_state *state);
+void register_sql_buf_tests(csqlite_test_state *state);
 
 int main(int argc, char **argv)
 {
@@ -19,6 +20,7 @@ int main(int argc, char **argv)
     register_error_tests(&state);
     register_connection_tests(&state);
     register_transaction_tests(&state);
+    register_sql_buf_tests(&state);
 
     passed = state.tests_run - state.tests_failed;
     if (state.tests_failed == 0) {
