@@ -34,7 +34,7 @@ Standard commands (once the `Makefile` is in place):
 - `include/csqlite/` — Public headers exposed to consumers (e.g., `csqlite.h`, `error.h`, `connection.h`, `query.h`, `schema.h`, `orm.h`)
 - `src/` — Library implementation (`.c`) and private internal headers
 - `tests/` — Automated unit and regression test suite
-- `examples/` — Small runnable usage examples
+- `docs/examples/` — Target high-level API usage examples (zero raw SQL)
 - `build/` — Generated object files, libraries, and test binaries (gitignored)
 - `.agents/rules/` — Modular coding, SQLite/ORM, SDD, commit, and testing rules
 - `backup/` — Archived legacy code; **do not modify, include, or build files from `backup/`**
