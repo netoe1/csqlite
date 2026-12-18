@@ -12,15 +12,15 @@ This directory showcases the **complete target API** of `csqlite` — designed s
 
 `csqlite` is built incrementally via Spec-Driven Development (`specs/`):
 
-- **Implemented & Tested Now (Phases 0–2)**:
+- **Implemented & Tested Now (Phases 0–3)**:
   - Unified `csqlite_status` error codes (`include/csqlite/error.h`)
   - Implicit default connection (`csqlite_connect`, `csqlite_disconnect`, `csqlite_default_conn`, `csqlite_error`) and explicit multi-DB handles (`csqlite_open`, `csqlite_close`, `csqlite_last_error`)
   - Automatic callback transactions (`csqlite_transaction`, `csqlite_transaction_on`) and low-level `csqlite_begin` / `csqlite_commit` / `csqlite_rollback`
   - Safe dynamic SQL buffer & identifier escaping (`src/sql_buf.h`)
   - Typed parameters & prepared execution (`include/csqlite/value.h`, `src/stmt.h`)
   - Fluent `SELECT`, `INSERT`, `UPDATE`, and `DELETE` Query Builders (`include/csqlite/query.h`)
-- **In Progress / Planned (Phases 3–4)**:
-  - Declarative `CSQLITE_MODEL` schema descriptors & `csqlite_sync()` DDL (`specs/008`–`009`)
-  - High-level Mini-ORM CRUD (`specs/010`)
+  - Declarative `CSQLITE_MODEL` schema descriptors, validation, and `csqlite_sync()` / `csqlite_drop_table()` DDL (`include/csqlite/schema.h`)
+- **In Progress / Planned (Phase 4)**:
+  - High-level Mini-ORM CRUD & struct mapping (`specs/010`)
 
-> **Important**: Because Phases 3–4 are still being implemented, these `docs/examples/*.c` files serve as executable-style **API design showcases** and are not compiled by the root `Makefile` yet.
+> **Important**: Because Phase 4 is still being implemented, these `docs/examples/*.c` files serve as executable-style **API design showcases** and are not compiled by the root `Makefile` yet.
