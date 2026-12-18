@@ -10,8 +10,9 @@
 #include "csqlite/value.h"
 
 /*
- * Opaque composable SELECT query builder.
- * Created with csqlite_query_select() and released with csqlite_query_free().
+ * Opaque composable SQL query builder (SELECT, INSERT, UPDATE, DELETE).
+ * Created with csqlite_query_select() / _insert() / _update() / _delete()
+ * and released with csqlite_query_free().
  */
 typedef struct csqlite_query csqlite_query;
 
@@ -60,6 +61,24 @@ typedef csqlite_status (*csqlite_query_row_cb)(const csqlite_row *row, void *ctx
  */
 csqlite_query *csqlite_query_select(const char *table);
 
+/*
+ * Allocates a new INSERT query targeting `table`.
+ * Validates `table` as a safe SQL identifier; returns NULL on invalid name or OOM.
+ */
+csqlite_query *csqlite_query_insert(const char *table);
+
+/*
+ * Allocates a new UPDATE query targeting `table`.
+ * Validates `table` as a safe SQL identifier; returns NULL on invalid name or OOM.
+ */
+csqlite_query *csqlite_query_update(const char *table);
+
+/*
+ * Allocates a new DELETE query targeting `table`.
+ * Validates `table` as a safe SQL identifier; returns NULL on invalid name or OOM.
+ */
+csqlite_query *csqlite_query_delete(const char *table);
+
 /* Frees `q` and all owned SQL/parameter buffers. Safe no-op on NULL. */
 void csqlite_query_free(csqlite_query *q);
 
@@ -68,6 +87,24 @@ void csqlite_query_free(csqlite_query *q);
  * Returns CSQLITE_ERR_INVALID_ARG if `q` is NULL.
  */
 csqlite_status csqlite_query_status(const csqlite_query *q);
+
+/*
+ * Adds a column/value assignment to an INSERT or UPDATE query:
+ * - On INSERT: appends column and "?" placeholder to INSERT INTO ... VALUES (...)
+ * - On UPDATE: appends `"column" = ?` to the SET clause
+ * `column` must be a single unqualified identifier; returns CSQLITE_ERR_STATE
+ * if called on a SELECT or DELETE query.
+ */
+csqlite_status csqlite_query_set(csqlite_query *q,
+                                 const char *column,
+                                 csqlite_value val);
+
+/*
+ * Explicitly permits an UPDATE or DELETE query to execute without a WHERE
+ * clause. Without this opt-in, unfiltered writes fail with CSQLITE_ERR_STATE.
+ * Returns CSQLITE_ERR_STATE if called on a SELECT or INSERT query.
+ */
+csqlite_status csqlite_query_allow_unfiltered(csqlite_query *q);
 
 /* Adds a column to the SELECT projection list (defaults to "*" if omitted). */
 csqlite_status csqlite_query_column(csqlite_query *q, const char *column);
@@ -159,6 +196,19 @@ csqlite_status csqlite_count(csqlite_query *q, int64_t *out_count);
 csqlite_status csqlite_count_on(csqlite_conn *conn,
                                 csqlite_query *q,
                                 int64_t *out_count);
+
+/*
+ * Executes an INSERT, UPDATE, or DELETE query on the implicit default connection.
+ * Returns CSQLITE_ERR_STATE if disconnected, if `q` is a SELECT query, or if
+ * required clauses (SET or WHERE/allow_unfiltered) are missing.
+ */
+csqlite_status csqlite_query_exec(csqlite_query *q);
+
+/*
+ * Executes an INSERT, UPDATE, or DELETE query on explicit connection `conn`.
+ * Returns CSQLITE_ERR_STATE if `q` is a SELECT query or missing required clauses.
+ */
+csqlite_status csqlite_query_exec_on(csqlite_conn *conn, csqlite_query *q);
 
 /* Returns the number of columns in `row`, or 0 if `row` is NULL. */
 int csqlite_row_col_count(const csqlite_row *row);
