@@ -138,9 +138,9 @@ const void *csqlite_row_blob(const csqlite_row *row, int col, size_t *out_size);
 - **Canonical SQL format**:
   - `SELECT <cols|*> FROM "<table>"[ <joins>][ WHERE <predicates>][ ORDER BY <terms>][ LIMIT <n>][ OFFSET <m>]`
   - When `offset` is set without `limit`, `LIMIT -1 OFFSET <m>` is emitted as required by SQLite.
-  - `csqlite_query_sql(q)` rebuilds deterministically and returns `NULL` if `q == NULL` or `q->status != CSQLITE_OK`.
+  - `csqlite_query_sql(q)` caches assembled SQL and rebuilds only after mutations, so repeated calls without mutations are O(1) and keep the returned pointer valid; returns `NULL` if `q == NULL` or `q->status != CSQLITE_OK`.
 - **Predicates & parameter binding**:
-  - All comparison operators (`=`, `!=`, `<`, `<=`, `>`, `>=`, `LIKE`) emit `?` placeholders and push deep-copied values into `q->params` in exact clause order.
+  - All comparison operators (`=`, `!=`, `<`, `<=`, `>`, `>=`, `LIKE`) emit `?` placeholders and push deep-copied values into the query's `WHERE` parameter list in exact clause order.
   - `CSQLITE_OP_IS_NULL` / `CSQLITE_OP_IS_NOT_NULL` emit `IS NULL` / `IS NOT NULL` and ignore `val` (do not push a parameter).
   - `csqlite_query_where` / `csqlite_query_and_where` join with ` AND ` when predicates already exist; `csqlite_query_or_where` requires an existing predicate (`CSQLITE_ERR_STATE` if none) and joins with ` OR `.
 - **Counting (`csqlite_count*`)**:
@@ -161,6 +161,7 @@ const void *csqlite_row_blob(const csqlite_row *row, int col, size_t *out_size);
 | Invalid table or OOM in `csqlite_query_select` | `NULL` | All partial memory freed |
 | `q == NULL`, invalid identifier, invalid enum, `on_row == NULL`, or `out_count == NULL` | `CSQLITE_ERR_INVALID_ARG` | Latched on `q` if `q != NULL`; `*out_count = 0` if non-`NULL` |
 | `csqlite_query_or_where` with no prior `WHERE` predicate | `CSQLITE_ERR_STATE` | Latched on `q`; `where_buf` unchanged |
+| `column`, `join`, `order_by`, `limit`, `offset`, `each*`, or `count*` called on a non-`SELECT` query | `CSQLITE_ERR_STATE` | Latched on mutators; unlatched on execution |
 | Negative `limit` or `offset` (`< 0`) | `CSQLITE_ERR_RANGE` | Latched on `q` |
 | `csqlite_query_each` / `csqlite_count` with no default connection | `CSQLITE_ERR_STATE` | `*out_count = 0` if non-`NULL` |
 | Allocation failure during builder mutation or SQL assembly | `CSQLITE_ERR_NOMEM` | Latched on `q` |
