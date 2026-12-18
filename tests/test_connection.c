@@ -105,6 +105,55 @@ static void test_null_safe_helpers(csqlite_test_state *state)
     TEST_ASSERT_EQ_INT(state, 0, csqlite_changes(NULL));
 }
 
+static void test_default_connect_and_disconnect(csqlite_test_state *state)
+{
+    csqlite_status st = CSQLITE_OK;
+    const char *errmsg = NULL;
+
+    TEST_ASSERT(state, csqlite_default_conn() == NULL);
+    TEST_ASSERT_EQ_STR(state, "no active connection", csqlite_error());
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_disconnect());
+
+    st = csqlite_connect(":memory:");
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, st);
+    TEST_ASSERT(state, csqlite_default_conn() != NULL);
+
+    /* Calling connect while already connected must return CSQLITE_ERR_STATE. */
+    st = csqlite_connect(":memory:");
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_STATE, st);
+    TEST_ASSERT(state, csqlite_default_conn() != NULL);
+
+    st = csqlite_exec(csqlite_default_conn(), "INVALID SQL;");
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_SQL, st);
+    errmsg = csqlite_error();
+    TEST_ASSERT(state, errmsg != NULL && errmsg[0] != '\0');
+
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_disconnect());
+    TEST_ASSERT(state, csqlite_default_conn() == NULL);
+
+    /* Disconnecting twice must be a safe no-op. */
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_disconnect());
+}
+
+static void test_default_connect_invalid_args_and_close_sync(csqlite_test_state *state)
+{
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_connect(NULL));
+    TEST_ASSERT(state, csqlite_default_conn() == NULL);
+
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_connect(""));
+    TEST_ASSERT(state, csqlite_default_conn() == NULL);
+
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_OPEN,
+                       csqlite_connect("/nonexistent_dir_csqlite_test/db.sqlite"));
+    TEST_ASSERT(state, csqlite_default_conn() == NULL);
+
+    /* Direct csqlite_close(csqlite_default_conn()) must clear default handle. */
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_connect(":memory:"));
+    TEST_ASSERT(state, csqlite_default_conn() != NULL);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(csqlite_default_conn()));
+    TEST_ASSERT(state, csqlite_default_conn() == NULL);
+}
+
 void register_connection_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "connection");
@@ -113,4 +162,6 @@ void register_connection_tests(csqlite_test_state *state)
     TEST_RUN(state, test_open_invalid_args_and_path);
     TEST_RUN(state, test_exec_errors_and_last_error);
     TEST_RUN(state, test_null_safe_helpers);
+    TEST_RUN(state, test_default_connect_and_disconnect);
+    TEST_RUN(state, test_default_connect_invalid_args_and_close_sync);
 }
