@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "csqlite/connection.h"
 #include "csqlite/error.h"
 
 /* Sentinel indicating a column has no explicit NULL-indicator bool field. */
@@ -142,5 +143,42 @@ const csqlite_column *csqlite_model_find_col(const csqlite_model *model,
  * or "BLOB"), or NULL if `type` is unrecognized.
  */
 const char *csqlite_col_type_sql(csqlite_col_type type);
+
+/*
+ * Formats the exact `CREATE TABLE IF NOT EXISTS ...` DDL for `model` into
+ * caller-owned `buf` (NUL-terminated).
+ * Returns CSQLITE_ERR_INVALID_ARG if `model` is invalid or `buf == NULL`/`buf_size == 0`.
+ * Returns CSQLITE_ERR_RANGE if `buf_size` is too small (setting `buf[0] = '\0'`).
+ */
+csqlite_status csqlite_schema_create_sql(const csqlite_model *model,
+                                         char *buf,
+                                         size_t buf_size);
+
+/*
+ * Creates the SQLite table for `model` (`CREATE TABLE IF NOT EXISTS ...`)
+ * on the implicit default connection. Safe and idempotent to call repeatedly.
+ * Returns CSQLITE_ERR_STATE if no default connection is active.
+ */
+csqlite_status csqlite_sync(const csqlite_model *model);
+
+/*
+ * Creates the SQLite table for `model` (`CREATE TABLE IF NOT EXISTS ...`)
+ * on explicit connection `conn`. Safe and idempotent to call repeatedly.
+ */
+csqlite_status csqlite_sync_on(csqlite_conn *conn, const csqlite_model *model);
+
+/*
+ * Drops the SQLite table for `model` (`DROP TABLE IF EXISTS ...`)
+ * on the implicit default connection. Safe and idempotent.
+ * Returns CSQLITE_ERR_STATE if no default connection is active.
+ */
+csqlite_status csqlite_drop_table(const csqlite_model *model);
+
+/*
+ * Drops the SQLite table for `model` (`DROP TABLE IF EXISTS ...`)
+ * on explicit connection `conn`. Safe and idempotent.
+ */
+csqlite_status csqlite_drop_table_on(csqlite_conn *conn,
+                                     const csqlite_model *model);
 
 #endif /* CSQLITE_SCHEMA_H */
