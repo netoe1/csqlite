@@ -4,13 +4,13 @@
 - **Module**: `connection`
 
 ## 1. Overview & Motivation
-Atomic multi-step database operations require explicit transaction control so partial writes can be committed together or rolled back cleanly on error. This specification adds `begin`, `commit`, `rollback`, and transaction-state inspection to the Connection layer.
+Atomic multi-step database operations require reliable transaction management so partial writes are either committed together or rolled back cleanly on error. To relieve application developers from manually wiring `begin`/`commit`/`rollback` boilerplate on every error path, this specification adds **automatic callback-based transactions** (`csqlite_transaction`, `csqlite_transaction_on`) on top of the low-level `csqlite_begin`, `csqlite_commit`, `csqlite_rollback`, and `csqlite_in_transaction` primitives.
 
 ## 2. Scope & Non-Goals
 ### In Scope
-- Starting a transaction (`csqlite_begin`).
-- Committing an active transaction (`csqlite_commit`).
-- Rolling back an active transaction (`csqlite_rollback`).
+- Automatic callback-based transactions on the default connection (`csqlite_transaction`).
+- Automatic callback-based transactions on an explicit connection handle (`csqlite_transaction_on`).
+- Low-level transaction control (`csqlite_begin`, `csqlite_commit`, `csqlite_rollback`).
 - Querying whether a connection currently has an active transaction (`csqlite_in_transaction`).
 
 ### Out of Scope (Non-Goals)
@@ -19,8 +19,17 @@ Atomic multi-step database operations require explicit transaction control so pa
 
 ## 3. Public C11 API
 ```c
-/* Header: include/csqlite/connection.h */
-#include <stdbool.h>
+/* Extensions to Header: include/csqlite/connection.h
+ * (which already provides <stdbool.h>, <stdint.h>, "csqlite/error.h",
+ * and `typedef struct csqlite_conn csqlite_conn;`)
+ */
+
+typedef csqlite_status (*csqlite_tx_fn)(csqlite_conn *conn, void *ctx);
+
+csqlite_status csqlite_transaction(csqlite_tx_fn fn, void *ctx);
+csqlite_status csqlite_transaction_on(csqlite_conn *conn,
+                                      csqlite_tx_fn fn,
+                                      void *ctx);
 
 csqlite_status csqlite_begin(csqlite_conn *conn);
 csqlite_status csqlite_commit(csqlite_conn *conn);
@@ -45,18 +54,30 @@ bool csqlite_in_transaction(const csqlite_conn *conn);
 - `csqlite_in_transaction(conn)`:
   - Returns `false` if `conn == NULL` or `conn->db == NULL`.
   - Otherwise returns `true` when SQLite is not in autocommit mode, `false` otherwise.
+- `csqlite_transaction_on(conn, fn, ctx)`:
+  - Returns `CSQLITE_ERR_INVALID_ARG` if `conn == NULL`, `conn->db == NULL`, or `fn == NULL` (without calling `fn`).
+  - Calls `csqlite_begin(conn)`. If `begin` fails (e.g., already in a transaction -> `CSQLITE_ERR_STATE`), returns that status immediately without invoking `fn`.
+  - Invokes `st = fn(conn, ctx)` inside the active transaction (`ctx` may be `NULL`).
+  - If `st == CSQLITE_OK`, calls `csqlite_commit(conn)` and returns the commit status.
+  - If `st != CSQLITE_OK`, checks `csqlite_in_transaction(conn)` and calls `csqlite_rollback(conn)` if still active, then returns the callback's original status `st`.
+- `csqlite_transaction(fn, ctx)`:
+  - Returns `CSQLITE_ERR_INVALID_ARG` if `fn == NULL`.
+  - Returns `CSQLITE_ERR_STATE` if `csqlite_default_conn() == NULL`.
+  - Otherwise delegates directly to `csqlite_transaction_on(csqlite_default_conn(), fn, ctx)`.
 
 ## 5. Memory & Resource Ownership
 - No heap allocations are performed by transaction functions.
+- `ctx` is an opaque caller-owned pointer passed directly to `fn`; `csqlite` never dereferences or frees `ctx`.
 - All SQLite error strings produced internally are freed immediately via `csqlite_exec()`.
 
 ## 6. Error Handling
 | Condition | Return Code | Side Effects / Cleanup |
 | :--- | :--- | :--- |
-| `conn == NULL` or closed handle | `CSQLITE_ERR_INVALID_ARG` | No state modified |
-| `csqlite_begin()` while already in a transaction | `CSQLITE_ERR_STATE` | Existing transaction remains active |
-| `csqlite_commit()` with no active transaction | `CSQLITE_ERR_STATE` | No state modified |
-| `csqlite_rollback()` with no active transaction | `CSQLITE_ERR_STATE` | No state modified |
+| `conn == NULL`, closed handle, or `fn == NULL` | `CSQLITE_ERR_INVALID_ARG` | No state modified; `fn` not called |
+| `csqlite_transaction()` with no active default connection | `CSQLITE_ERR_STATE` | `fn` not called |
+| `csqlite_begin()` or `csqlite_transaction*()` while already in a transaction | `CSQLITE_ERR_STATE` | Existing transaction remains active; `fn` not called |
+| `csqlite_commit()` or `csqlite_rollback()` with no active transaction | `CSQLITE_ERR_STATE` | No state modified |
+| Callback returns non-`CSQLITE_OK` error `st` | Callback's `st` | Active transaction rolled back automatically |
 | SQLite failure executing transaction statement | Mapped `csqlite_status` | Error message available via `csqlite_last_error()` |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
@@ -64,4 +85,7 @@ bool csqlite_in_transaction(const csqlite_conn *conn);
 - [x] **Rollback reverts changes**: Begin transaction, insert a row, rollback, verify `csqlite_in_transaction() == false`, verify the row was reverted.
 - [x] **Invalid state transitions**: Commit/rollback outside a transaction return `CSQLITE_ERR_STATE`; calling `csqlite_begin()` twice returns `CSQLITE_ERR_STATE` and leaves the first transaction active.
 - [x] **NULL arguments**: `csqlite_begin(NULL)`, `csqlite_commit(NULL)`, and `csqlite_rollback(NULL)` return `CSQLITE_ERR_INVALID_ARG`; `csqlite_in_transaction(NULL)` returns `false`.
+- [x] **Callback commit (`csqlite_transaction_on`)**: Callback inserts a row, sees `csqlite_in_transaction(conn) == true`, returns `CSQLITE_OK`; transaction auto-commits and row persists.
+- [x] **Callback rollback (`csqlite_transaction_on`)**: Callback inserts a row and returns `CSQLITE_ERR_RANGE`; `csqlite_transaction_on()` returns `CSQLITE_ERR_RANGE`, leaves `!csqlite_in_transaction(conn)`, and rolls back the insert.
+- [x] **Default connection callback (`csqlite_transaction`) & errors**: Returns `CSQLITE_ERR_STATE` when disconnected, `CSQLITE_ERR_INVALID_ARG` on `NULL` callback, commits cleanly when connected via `csqlite_connect(":memory:")`, and rejects nested `csqlite_transaction()` calls with `CSQLITE_ERR_STATE`.
 - [x] **Regression check**: All existing (`error`, `connection`) and new (`transactions`) tests pass under `make test` and `make ASAN=1 test` with zero warnings and zero leaks.
