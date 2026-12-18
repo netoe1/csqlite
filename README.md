@@ -2,7 +2,7 @@
 
 `csqlite` is a lightweight **mini-ORM and SQL query builder** written in **C11** on top of `libsqlite3`.
 
-Its goal is to provide a simple, safe, readable, and efficient C API for database connections, parameterized query construction, declarative table schemas, and mapping SQLite rows to C structs — with zero SQL injection by construction and strict memory safety.
+Its goal is to let C developers work with SQLite **without writing raw SQL or boilerplate**: define a C struct, declare a model once, and let `csqlite` handle connection management, schema syncing, parameterized queries, struct mapping, and automatic transactions — with zero SQL injection by construction and strict memory safety.
 
 ## Architecture
 
@@ -12,9 +12,9 @@ The library is organized into four cleanly separated layers:
 flowchart TD
     App["User C Application"]
     ORM["Layer 4: Mini-ORM (CRUD & Struct Mapping)"]
-    Schema["Layer 3: Schema & Metadata (Table/Column Descriptors)"]
-    QB["Layer 2: Query Builder (Parameterized SQL)"]
-    Conn["Layer 1: Connection & Transactions (sqlite3* Lifecycle)"]
+    Schema["Layer 3: Schema & Metadata (CSQLITE_MODEL & Auto-Sync)"]
+    QB["Layer 2: Query Builder (Zero-SQL Fluent Filters)"]
+    Conn["Layer 1: Connection & Transactions (Default + Explicit Handles)"]
     Err["Core: Error Handling (csqlite_status)"]
     SQLite["libsqlite3 (SQLite C Engine)"]
 
@@ -31,10 +31,10 @@ flowchart TD
     Conn --> SQLite
 ```
 
-1. **Error & Connection Layer** — Unified `csqlite_status` error codes, `sqlite3*` lifecycle management, and explicit transactions (`begin`, `commit`, `rollback`).
-2. **Query Builder Layer** — Composable, parameterized SQL construction (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `WHERE`, `JOIN`, `ORDER BY`, `LIMIT`) backed by prepared statements (`sqlite3_prepare_v2` / `sqlite3_bind_*`).
-3. **Schema & Metadata Layer** — Declarative table and column descriptors mapping C struct fields (`offsetof`) to SQLite columns and generating DDL (`CREATE TABLE IF NOT EXISTS`, `DROP TABLE`).
-4. **Mini-ORM Layer** — High-level CRUD operations built directly on top of the Query Builder and Schema layers.
+1. **Error & Connection Layer** — Unified `csqlite_status` error codes, an ergonomic implicit default connection (`csqlite_connect` / `csqlite_disconnect`) plus optional explicit multi-DB handles (`csqlite_open` / `csqlite_close`), and automatic callback transactions (`csqlite_transaction`).
+2. **Query Builder Layer** — Composable, parameterized SQL construction (`from`, `where`, `join`, `order_by`, `limit`, `offset`, `fetch_all`) backed by prepared statements (`sqlite3_prepare_v2` / `sqlite3_bind_*`).
+3. **Schema & Metadata Layer** — Declarative `CSQLITE_MODEL` descriptors mapping C struct fields (`offsetof`) to SQLite columns and generating DDL automatically (`csqlite_sync`).
+4. **Mini-ORM Layer** — High-level zero-SQL CRUD (`csqlite_create`, `csqlite_find_by_id`, `csqlite_update`, `csqlite_delete_by_id`) built directly on top of the Query Builder and Schema layers.
 
 ## Safe Query & ORM Execution Flow
 
@@ -47,7 +47,7 @@ sequenceDiagram
     participant Conn as Connection Layer
     participant DB as libsqlite3
 
-    App->>ORM: Build query or call ORM CRUD
+    App->>ORM: Call csqlite_create / csqlite_from + where
     ORM->>ORM: Validate identifiers & emit "?" placeholders
     ORM->>Conn: Execute SQL + typed parameter list
     Conn->>DB: sqlite3_prepare_v2(sql)
@@ -85,6 +85,98 @@ make ASAN=1 test
 make clean
 ```
 
+## Usage Examples
+
+The showcase below illustrates the target high-level API (zero raw SQL, default connection with optional explicit handles, and automatic transactions). Full showcase files live in [`docs/examples/`](docs/examples/README.md).
+
+### 1. Quickstart: Models & Mini-ORM CRUD
+
+Full example: [`docs/examples/01_quickstart_orm.c`](docs/examples/01_quickstart_orm.c)
+
+```c
+#include "csqlite/csqlite.h"
+
+typedef struct user {
+    int64_t id;
+    char name[64];
+    char email[128];
+    int age;
+} User;
+
+CSQLITE_MODEL(User, "users",
+    CSQLITE_PK(User, id),
+    CSQLITE_TEXT(User, name, CSQLITE_NOT_NULL),
+    CSQLITE_TEXT(User, email, CSQLITE_NOT_NULL | CSQLITE_UNIQUE),
+    CSQLITE_INT(User, age, CSQLITE_NOT_NULL)
+);
+
+int main(void) {
+    csqlite_connect("app.db");
+    csqlite_sync(&User_model); /* Creates table if missing */
+
+    User alice = { .name = "Alice", .email = "alice@example.com", .age = 28 };
+    csqlite_create(&User_model, &alice); /* Populates alice.id */
+
+    User found = {0};
+    bool exists = false;
+    csqlite_find_by_id(&User_model, alice.id, &found, &exists);
+
+    found.age = 29;
+    csqlite_update(&User_model, &found);
+    csqlite_delete_by_id(&User_model, found.id);
+
+    csqlite_disconnect();
+    return 0;
+}
+```
+
+### 2. Query Builder (Zero Raw SQL)
+
+Full example: [`docs/examples/02_query_builder.c`](docs/examples/02_query_builder.c)
+
+```c
+User matches[16] = {0};
+size_t count = 0;
+
+csqlite_query *q = csqlite_from(&User_model);
+csqlite_where_gte(q, "age", csqlite_int(18));
+csqlite_and_where_like(q, "email", csqlite_text("%@example.com"));
+csqlite_order_by(q, "name", CSQLITE_ASC);
+csqlite_limit(q, 16);
+
+csqlite_fetch_all(q, matches, 16, &count);
+csqlite_query_free(q);
+```
+
+### 3. Automatic Transactions & Multiple Databases
+
+Full example: [`docs/examples/03_transactions_and_multi_db.c`](docs/examples/03_transactions_and_multi_db.c)
+
+```c
+/* Returns CSQLITE_OK -> auto-commits; returns any error -> auto-rolls back. */
+csqlite_status st = csqlite_transaction(transfer_funds, &ctx);
+
+/* Need a second database open at the same time? Use an explicit handle: */
+csqlite_conn *analytics = NULL;
+if (csqlite_open("analytics.db", &analytics) == CSQLITE_OK) {
+    csqlite_sync_on(analytics, &AuditEvent_model);
+    csqlite_transaction_on(analytics, record_audit_batch, &ctx);
+    csqlite_close(analytics);
+}
+```
+
+## Implementation Status
+
+`csqlite` is developed incrementally under Spec-Driven Development (`specs/`):
+
+| Phase | Scope | Status |
+| :--- | :--- | :--- |
+| **Phase 0** | Build system (`Makefile`), test harness + `console-logger`, `csqlite_status` | Done |
+| **Phase 1** | Default (`csqlite_connect`) & explicit (`csqlite_open`) connections, explicit & callback transactions (`csqlite_transaction`) | Done |
+| **Phase 2** | Query Builder (`sql_buf` done; typed parameters, `SELECT`/`INSERT`/`UPDATE`/`DELETE` builders next) | In Progress |
+| **Phase 3** | Declarative `CSQLITE_MODEL` schema descriptors & `csqlite_sync` DDL | Planned |
+| **Phase 4** | Mini-ORM CRUD & struct mapping (`csqlite_create`, `find_by_id`, `update`, `delete_by_id`) | Planned |
+
 ## Directory Layout
 
 ```text
@@ -95,7 +187,7 @@ make clean
 ├── src/                   # C11 library implementation
 ├── tests/                 # Automated unit & regression test suite (:memory: DBs)
 ├── specs/                 # Specific feature specifications (Spec-Driven Development)
-├── examples/              # Runnable usage examples (planned)
+├── docs/examples/         # Target high-level API usage examples (zero raw SQL)
 ├── .agents/rules/         # Repository coding, SDD, testing, and commit rules
 ├── Makefile               # Build and test system
 ├── AGENTS.md              # Repository-wide engineering guidelines
