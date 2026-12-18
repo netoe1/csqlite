@@ -173,7 +173,7 @@ if (csqlite_open("analytics.db", &analytics) == CSQLITE_OK) {
 | :--- | :--- | :--- |
 | **Phase 0** | Build system (`Makefile`), test harness + `console-logger`, `csqlite_status` | Done |
 | **Phase 1** | Default (`csqlite_connect`) & explicit (`csqlite_open`) connections, explicit & callback transactions (`csqlite_transaction`) | Done |
-| **Phase 2** | Query Builder (`sql_buf` done; typed parameters, `SELECT`/`INSERT`/`UPDATE`/`DELETE` builders next) | In Progress |
+| **Phase 2** | Query Builder (`sql_buf`, typed `csqlite_value` & prepared statements, `SELECT`/`INSERT`/`UPDATE`/`DELETE` builders) | Done |
 | **Phase 3** | Declarative `CSQLITE_MODEL` schema descriptors & `csqlite_sync` DDL | Planned |
 | **Phase 4** | Mini-ORM CRUD & struct mapping (`csqlite_create`, `find_by_id`, `update`, `delete_by_id`) | Planned |
 
