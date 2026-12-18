@@ -94,7 +94,18 @@ static void test_append_quoted_and_qualified_ident(csqlite_test_state *state)
     TEST_ASSERT_EQ_STR(state, "SELECT \"users\".\"id\" FROM \"users\"",
                        csqlite_sql_buf_str(&buf));
 
-    /* Invalid qualified identifiers must fail without mutating the buffer. */
+    /* Unqualified identifier passed to append_qualified_ident() must work identically. */
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK,
+                       csqlite_sql_buf_append(&buf, " ORDER BY "));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK,
+                       csqlite_sql_buf_append_qualified_ident(&buf, "id"));
+    TEST_ASSERT_EQ_STR(state,
+                       "SELECT \"users\".\"id\" FROM \"users\" ORDER BY \"id\"",
+                       csqlite_sql_buf_str(&buf));
+
+    /* Invalid or NULL qualified identifiers must fail without mutating the buffer. */
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG,
+                       csqlite_sql_buf_append_qualified_ident(&buf, NULL));
     TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG,
                        csqlite_sql_buf_append_qualified_ident(&buf, ".id"));
     TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG,
@@ -106,7 +117,8 @@ static void test_append_quoted_and_qualified_ident(csqlite_test_state *state)
     TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG,
                        csqlite_sql_buf_append_ident(&buf, "bad;ident"));
 
-    TEST_ASSERT_EQ_STR(state, "SELECT \"users\".\"id\" FROM \"users\"",
+    TEST_ASSERT_EQ_STR(state,
+                       "SELECT \"users\".\"id\" FROM \"users\" ORDER BY \"id\"",
                        csqlite_sql_buf_str(&buf));
 
     csqlite_sql_buf_destroy(&buf);
