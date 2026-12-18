@@ -1,26 +1,7 @@
-#include "csqlite/query.h"
+#include "query_internal.h"
 
 #include <stdio.h>
 #include <stdlib.h>
-
-#include "sql_buf.h"
-#include "stmt.h"
-
-struct csqlite_query {
-    csqlite_sql_buf table_buf; /* Quoted base table, e.g. "users" */
-    csqlite_sql_buf cols_buf;  /* Comma-separated quoted columns; empty -> "*" */
-    csqlite_sql_buf joins_buf; /* Space-prefixed JOIN clauses */
-    csqlite_sql_buf where_buf; /* Predicates without leading "WHERE " */
-    csqlite_sql_buf order_buf; /* Sort terms without leading "ORDER BY " */
-    csqlite_sql_buf built_sql; /* Cached assembled SELECT SQL */
-    csqlite_param_list params; /* Bound values matching "?" placeholders */
-    bool has_limit;
-    bool has_offset;
-    bool sql_dirty;
-    int64_t limit_val;
-    int64_t offset_val;
-    csqlite_status status;     /* Latches the first builder error */
-};
 
 struct csqlite_row {
     sqlite3_stmt *stmt;
@@ -31,8 +12,7 @@ typedef struct query_row_adapter_ctx {
     void *user_ctx;
 } query_row_adapter_ctx;
 
-/* Records `st` as the sticky builder status when healthy and returns `st`. */
-static csqlite_status query_fail(csqlite_query *q, csqlite_status st)
+csqlite_status csqlite_query_fail(csqlite_query *q, csqlite_status st)
 {
     if (q != NULL && q->status == CSQLITE_OK) {
         q->status = st;
@@ -210,21 +190,24 @@ static csqlite_status query_add_where(csqlite_query *q,
     if (q->status != CSQLITE_OK) {
         return q->status;
     }
+    if (q->kind == CSQLITE_QUERY_INSERT) {
+        return csqlite_query_fail(q, CSQLITE_ERR_STATE);
+    }
 
     op_sql = op_to_sql(op);
     if (op_sql == NULL) {
-        return query_fail(q, CSQLITE_ERR_INVALID_ARG);
+        return csqlite_query_fail(q, CSQLITE_ERR_INVALID_ARG);
     }
 
     has_existing = csqlite_sql_buf_len(&q->where_buf) > 0U;
     if (is_or && !has_existing) {
-        return query_fail(q, CSQLITE_ERR_STATE);
+        return csqlite_query_fail(q, CSQLITE_ERR_STATE);
     }
 
     csqlite_sql_buf_init(&col_tmp);
     csqlite_sql_buf_init(&pred_tmp);
 
-    /* Validate and quote identifier before touching q->params or q->where_buf. */
+    /* Validate and quote identifier before touching where_params or where_buf. */
     st = csqlite_sql_buf_append_qualified_ident(&col_tmp, column);
     if (st != CSQLITE_OK) {
         goto fail;
@@ -248,7 +231,7 @@ static csqlite_status query_add_where(csqlite_query *q,
     }
 
     if (op_needs_param(op)) {
-        st = csqlite_param_list_push(&q->params, val);
+        st = csqlite_param_list_push(&q->where_params, val);
         if (st != CSQLITE_OK) {
             goto fail;
         }
@@ -256,7 +239,6 @@ static csqlite_status query_add_where(csqlite_query *q,
 
     st = csqlite_sql_buf_append(&q->where_buf, csqlite_sql_buf_str(&pred_tmp));
     if (st != CSQLITE_OK) {
-        /* Note: q->status becomes latched, so q will not execute with mismatched params. */
         goto fail;
     }
 
@@ -268,7 +250,7 @@ static csqlite_status query_add_where(csqlite_query *q,
 fail:
     csqlite_sql_buf_destroy(&col_tmp);
     csqlite_sql_buf_destroy(&pred_tmp);
-    return query_fail(q, st);
+    return csqlite_query_fail(q, st);
 }
 
 static csqlite_status query_row_adapter(sqlite3_stmt *stmt, void *ctx)
@@ -293,7 +275,7 @@ static bool row_col_valid(const csqlite_row *row, int col)
            col >= 0 && col < sqlite3_column_count(row->stmt);
 }
 
-csqlite_query *csqlite_query_select(const char *table)
+csqlite_query *csqlite_query_alloc(csqlite_query_kind kind, const char *table)
 {
     csqlite_query *q = NULL;
 
@@ -306,13 +288,17 @@ csqlite_query *csqlite_query_select(const char *table)
         return NULL;
     }
 
+    q->kind = kind;
     csqlite_sql_buf_init(&q->table_buf);
     csqlite_sql_buf_init(&q->cols_buf);
+    csqlite_sql_buf_init(&q->values_buf);
+    csqlite_sql_buf_init(&q->set_buf);
     csqlite_sql_buf_init(&q->joins_buf);
     csqlite_sql_buf_init(&q->where_buf);
     csqlite_sql_buf_init(&q->order_buf);
     csqlite_sql_buf_init(&q->built_sql);
-    csqlite_param_list_init(&q->params);
+    csqlite_param_list_init(&q->set_params);
+    csqlite_param_list_init(&q->where_params);
     q->sql_dirty = true;
     q->status = CSQLITE_OK;
 
@@ -324,6 +310,11 @@ csqlite_query *csqlite_query_select(const char *table)
     return q;
 }
 
+csqlite_query *csqlite_query_select(const char *table)
+{
+    return csqlite_query_alloc(CSQLITE_QUERY_SELECT, table);
+}
+
 void csqlite_query_free(csqlite_query *q)
 {
     if (q == NULL) {
@@ -332,11 +323,14 @@ void csqlite_query_free(csqlite_query *q)
 
     csqlite_sql_buf_destroy(&q->table_buf);
     csqlite_sql_buf_destroy(&q->cols_buf);
+    csqlite_sql_buf_destroy(&q->values_buf);
+    csqlite_sql_buf_destroy(&q->set_buf);
     csqlite_sql_buf_destroy(&q->joins_buf);
     csqlite_sql_buf_destroy(&q->where_buf);
     csqlite_sql_buf_destroy(&q->order_buf);
     csqlite_sql_buf_destroy(&q->built_sql);
-    csqlite_param_list_destroy(&q->params);
+    csqlite_param_list_destroy(&q->set_params);
+    csqlite_param_list_destroy(&q->where_params);
     free(q);
 }
 
@@ -359,6 +353,9 @@ csqlite_status csqlite_query_column(csqlite_query *q, const char *column)
     }
     if (q->status != CSQLITE_OK) {
         return q->status;
+    }
+    if (q->kind != CSQLITE_QUERY_SELECT) {
+        return csqlite_query_fail(q, CSQLITE_ERR_STATE);
     }
 
     csqlite_sql_buf_init(&tmp);
@@ -385,7 +382,7 @@ csqlite_status csqlite_query_column(csqlite_query *q, const char *column)
 
 fail:
     csqlite_sql_buf_destroy(&tmp);
-    return query_fail(q, st);
+    return csqlite_query_fail(q, st);
 }
 
 csqlite_status csqlite_query_join(csqlite_query *q,
@@ -404,13 +401,16 @@ csqlite_status csqlite_query_join(csqlite_query *q,
     if (q->status != CSQLITE_OK) {
         return q->status;
     }
+    if (q->kind != CSQLITE_QUERY_SELECT) {
+        return csqlite_query_fail(q, CSQLITE_ERR_STATE);
+    }
 
     if (type == CSQLITE_JOIN_INNER) {
         kw = " INNER JOIN ";
     } else if (type == CSQLITE_JOIN_LEFT) {
         kw = " LEFT JOIN ";
     } else {
-        return query_fail(q, CSQLITE_ERR_INVALID_ARG);
+        return csqlite_query_fail(q, CSQLITE_ERR_INVALID_ARG);
     }
 
     /* Assemble full JOIN clause in `tmp` so invalid args never mutate `joins_buf`. */
@@ -451,7 +451,7 @@ csqlite_status csqlite_query_join(csqlite_query *q,
 
 fail:
     csqlite_sql_buf_destroy(&tmp);
-    return query_fail(q, st);
+    return csqlite_query_fail(q, st);
 }
 
 csqlite_status csqlite_query_where(csqlite_query *q,
@@ -542,13 +542,16 @@ csqlite_status csqlite_order_by(csqlite_query *q,
     if (q->status != CSQLITE_OK) {
         return q->status;
     }
+    if (q->kind != CSQLITE_QUERY_SELECT) {
+        return csqlite_query_fail(q, CSQLITE_ERR_STATE);
+    }
 
     if (dir == CSQLITE_ASC) {
         dir_sql = " ASC";
     } else if (dir == CSQLITE_DESC) {
         dir_sql = " DESC";
     } else {
-        return query_fail(q, CSQLITE_ERR_INVALID_ARG);
+        return csqlite_query_fail(q, CSQLITE_ERR_INVALID_ARG);
     }
 
     csqlite_sql_buf_init(&tmp);
@@ -579,7 +582,7 @@ csqlite_status csqlite_order_by(csqlite_query *q,
 
 fail:
     csqlite_sql_buf_destroy(&tmp);
-    return query_fail(q, st);
+    return csqlite_query_fail(q, st);
 }
 
 csqlite_status csqlite_limit(csqlite_query *q, int64_t limit)
@@ -590,8 +593,11 @@ csqlite_status csqlite_limit(csqlite_query *q, int64_t limit)
     if (q->status != CSQLITE_OK) {
         return q->status;
     }
+    if (q->kind != CSQLITE_QUERY_SELECT) {
+        return csqlite_query_fail(q, CSQLITE_ERR_STATE);
+    }
     if (limit < 0) {
-        return query_fail(q, CSQLITE_ERR_RANGE);
+        return csqlite_query_fail(q, CSQLITE_ERR_RANGE);
     }
 
     q->has_limit = true;
@@ -608,8 +614,11 @@ csqlite_status csqlite_offset(csqlite_query *q, int64_t offset)
     if (q->status != CSQLITE_OK) {
         return q->status;
     }
+    if (q->kind != CSQLITE_QUERY_SELECT) {
+        return csqlite_query_fail(q, CSQLITE_ERR_STATE);
+    }
     if (offset < 0) {
-        return query_fail(q, CSQLITE_ERR_RANGE);
+        return csqlite_query_fail(q, CSQLITE_ERR_RANGE);
     }
 
     q->has_offset = true;
@@ -627,9 +636,29 @@ const char *csqlite_query_sql(csqlite_query *q)
     }
 
     if (q->sql_dirty) {
-        st = build_select_sql(q);
+        switch (q->kind) {
+        case CSQLITE_QUERY_SELECT:
+            st = build_select_sql(q);
+            break;
+        case CSQLITE_QUERY_INSERT:
+            st = csqlite_query_build_insert_sql(q);
+            break;
+        case CSQLITE_QUERY_UPDATE:
+            st = csqlite_query_build_update_sql(q);
+            break;
+        case CSQLITE_QUERY_DELETE:
+            st = csqlite_query_build_delete_sql(q);
+            break;
+        default:
+            st = CSQLITE_ERR_INTERNAL;
+            break;
+        }
+
         if (st != CSQLITE_OK) {
-            (void)query_fail(q, st);
+            /* Incomplete write queries return NULL without poisoning q->status. */
+            if (st != CSQLITE_ERR_STATE) {
+                (void)csqlite_query_fail(q, st);
+            }
             return NULL;
         }
     }
@@ -643,7 +672,8 @@ size_t csqlite_query_param_count(const csqlite_query *q)
         return 0;
     }
 
-    return csqlite_param_list_count(&q->params);
+    return csqlite_param_list_count(&q->set_params) +
+           csqlite_param_list_count(&q->where_params);
 }
 
 csqlite_status csqlite_query_each_on(csqlite_conn *conn,
@@ -660,6 +690,9 @@ csqlite_status csqlite_query_each_on(csqlite_conn *conn,
     if (q->status != CSQLITE_OK) {
         return q->status;
     }
+    if (q->kind != CSQLITE_QUERY_SELECT) {
+        return CSQLITE_ERR_STATE;
+    }
 
     sql = csqlite_query_sql(q);
     if (sql == NULL) {
@@ -668,7 +701,8 @@ csqlite_status csqlite_query_each_on(csqlite_conn *conn,
 
     adapter.on_row = on_row;
     adapter.user_ctx = ctx;
-    return csqlite_stmt_query(conn, sql, &q->params, query_row_adapter, &adapter);
+    return csqlite_stmt_query(conn, sql, &q->where_params,
+                              query_row_adapter, &adapter);
 }
 
 csqlite_status csqlite_query_each(csqlite_query *q,
@@ -706,6 +740,9 @@ csqlite_status csqlite_count_on(csqlite_conn *conn,
     if (q->status != CSQLITE_OK) {
         return q->status;
     }
+    if (q->kind != CSQLITE_QUERY_SELECT) {
+        return CSQLITE_ERR_STATE;
+    }
 
     csqlite_sql_buf_init(&count_sql);
     st = csqlite_sql_buf_append(&count_sql, "SELECT COUNT(*)");
@@ -718,7 +755,7 @@ csqlite_status csqlite_count_on(csqlite_conn *conn,
     }
 
     st = csqlite_stmt_query(conn, csqlite_sql_buf_str(&count_sql),
-                            &q->params, on_count_row, out_count);
+                            &q->where_params, on_count_row, out_count);
     csqlite_sql_buf_destroy(&count_sql);
     return st;
 }
