@@ -12,14 +12,15 @@ This directory showcases the **complete target API** of `csqlite` — designed s
 
 `csqlite` is built incrementally via Spec-Driven Development (`specs/`):
 
-- **Implemented & Tested Now (Phases 0–1 + T2.1)**:
+- **Implemented & Tested Now (Phases 0–2)**:
   - Unified `csqlite_status` error codes (`include/csqlite/error.h`)
   - Implicit default connection (`csqlite_connect`, `csqlite_disconnect`, `csqlite_default_conn`, `csqlite_error`) and explicit multi-DB handles (`csqlite_open`, `csqlite_close`, `csqlite_last_error`)
   - Automatic callback transactions (`csqlite_transaction`, `csqlite_transaction_on`) and low-level `csqlite_begin` / `csqlite_commit` / `csqlite_rollback`
   - Safe dynamic SQL buffer & identifier escaping (`src/sql_buf.h`)
-- **In Progress / Planned (Phases 2–4)**:
-  - Typed parameters, prepared execution, and fluent Query Builder (`specs/005`–`007`)
+  - Typed parameters & prepared execution (`include/csqlite/value.h`, `src/stmt.h`)
+  - Fluent `SELECT`, `INSERT`, `UPDATE`, and `DELETE` Query Builders (`include/csqlite/query.h`)
+- **In Progress / Planned (Phases 3–4)**:
   - Declarative `CSQLITE_MODEL` schema descriptors & `csqlite_sync()` DDL (`specs/008`–`009`)
   - High-level Mini-ORM CRUD (`specs/010`)
 
-> **Important**: Because Phases 2–4 are still being implemented, these `docs/examples/*.c` files serve as executable-style **API design showcases** and are not compiled by the root `Makefile` yet.
+> **Important**: Because Phases 3–4 are still being implemented, these `docs/examples/*.c` files serve as executable-style **API design showcases** and are not compiled by the root `Makefile` yet.
