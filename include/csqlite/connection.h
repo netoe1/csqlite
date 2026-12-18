@@ -8,13 +8,50 @@
 
 /*
  * Opaque database connection handle encapsulating a sqlite3* session.
- * Created by csqlite_open() and released by csqlite_close().
+ * Created by csqlite_open() (or managed implicitly via csqlite_connect()).
  */
 typedef struct csqlite_conn csqlite_conn;
 
 /*
- * Opens a SQLite database at `path` (supports file paths and ":memory:")
- * with foreign key enforcement enabled (PRAGMA foreign_keys = ON).
+ * Callback function type used by automatic transaction helpers.
+ * Returning CSQLITE_OK commits the transaction; any other status triggers
+ * an automatic rollback and is returned back to the caller.
+ */
+typedef csqlite_status (*csqlite_tx_fn)(csqlite_conn *conn, void *ctx);
+
+/*
+ * Opens the implicit default database connection at `path` (supports file
+ * paths and ":memory:") with foreign key enforcement enabled.
+ *
+ * Returns CSQLITE_ERR_STATE if a default connection is already open.
+ * Release the session via csqlite_disconnect().
+ */
+csqlite_status csqlite_connect(const char *path);
+
+/*
+ * Closes the implicit default database connection.
+ * Passing when disconnected is a safe no-op that returns CSQLITE_OK.
+ * Returns CSQLITE_ERR_STATE if SQLite reports active/unfinalized statements,
+ * leaving the default connection intact.
+ */
+csqlite_status csqlite_disconnect(void);
+
+/*
+ * Returns the active implicit default connection, or NULL when disconnected.
+ * Borrowed handle owned by the library; release via csqlite_disconnect().
+ */
+csqlite_conn *csqlite_default_conn(void);
+
+/*
+ * Returns the latest SQLite error message on the default connection,
+ * or "no active connection" when disconnected.
+ * The returned string is owned by SQLite (or static) and must not be freed.
+ */
+const char *csqlite_error(void);
+
+/*
+ * Opens an explicit SQLite database handle at `path` (supports file paths and
+ * ":memory:") with foreign key enforcement enabled (PRAGMA foreign_keys = ON).
  *
  * Ownership: On CSQLITE_OK, `*out_conn` receives a heap-allocated handle
  * owned by the caller, who must release it with csqlite_close().
@@ -23,8 +60,10 @@ typedef struct csqlite_conn csqlite_conn;
 csqlite_status csqlite_open(const char *path, csqlite_conn **out_conn);
 
 /*
- * Closes the database connection and frees `conn`.
+ * Closes an explicit database connection and frees `conn`.
  * Passing NULL is a safe no-op that returns CSQLITE_OK.
+ * If `conn` happens to be the active default connection, the default pointer
+ * is also cleared to NULL on success.
  * Returns CSQLITE_ERR_STATE if SQLite reports active/unfinalized statements,
  * leaving `conn` open so the caller can finalize statements and retry.
  */
@@ -56,6 +95,23 @@ int64_t csqlite_last_insert_rowid(const csqlite_conn *conn);
  * or DELETE statement on `conn`, or 0 if `conn` is NULL.
  */
 int csqlite_changes(const csqlite_conn *conn);
+
+/*
+ * Executes `fn(conn, ctx)` inside a transaction on the implicit default
+ * connection: begins automatically, commits if `fn` returns CSQLITE_OK,
+ * or rolls back automatically on any other status (returning `fn`'s status).
+ * Returns CSQLITE_ERR_STATE if no default connection is active.
+ */
+csqlite_status csqlite_transaction(csqlite_tx_fn fn, void *ctx);
+
+/*
+ * Executes `fn(conn, ctx)` inside a transaction on the explicit handle `conn`:
+ * begins automatically, commits if `fn` returns CSQLITE_OK, or rolls back
+ * automatically on any other status (returning `fn`'s status).
+ */
+csqlite_status csqlite_transaction_on(csqlite_conn *conn,
+                                      csqlite_tx_fn fn,
+                                      void *ctx);
 
 /*
  * Starts an explicit SQLite transaction (BEGIN TRANSACTION).
