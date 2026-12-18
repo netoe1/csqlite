@@ -19,7 +19,7 @@ Application code should never assemble `SELECT` queries by concatenating SQL str
 
 ### Out of Scope (Non-Goals)
 - Write builders (`INSERT`, `UPDATE`, `DELETE`) — covered in `specs/007-query-write.md`.
-- Schema-to-struct ORM mapping (`csqlite_from`, `csqlite_fetch_all`) — built on top in Phases 3–4.
+- Schema-to-struct ORM mapping (`csqlite_from`, `csqlite_fetch_all`) — covered in Phase 4 (`specs/010-orm-crud.md`).
 - `GROUP BY`, `HAVING`, subqueries, or `OR` parenthesized grouping.
 
 ## 3. Public C11 API
