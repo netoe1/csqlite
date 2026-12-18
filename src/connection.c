@@ -2,6 +2,13 @@
 
 #include <stdlib.h>
 
+/*
+ * Process-wide implicit default connection used by csqlite_connect() /
+ * csqlite_disconnect() / csqlite_transaction(). Kept synchronized with
+ * csqlite_close() so direct closes never leave a dangling pointer.
+ */
+static csqlite_conn *g_default_conn = NULL;
+
 csqlite_status csqlite_map_sqlite_err(int sqlite_rc)
 {
     /* Mask off extended SQLite error bits to inspect the primary result code. */
@@ -23,6 +30,43 @@ csqlite_status csqlite_map_sqlite_err(int sqlite_rc)
     default:
         return CSQLITE_ERR_SQL;
     }
+}
+
+csqlite_status csqlite_connect(const char *path)
+{
+    csqlite_conn *conn = NULL;
+    csqlite_status st = CSQLITE_OK;
+
+    if (g_default_conn != NULL) {
+        return CSQLITE_ERR_STATE;
+    }
+
+    st = csqlite_open(path, &conn);
+    if (st != CSQLITE_OK) {
+        return st;
+    }
+
+    g_default_conn = conn;
+    return CSQLITE_OK;
+}
+
+csqlite_status csqlite_disconnect(void)
+{
+    if (g_default_conn == NULL) {
+        return CSQLITE_OK;
+    }
+
+    return csqlite_close(g_default_conn);
+}
+
+csqlite_conn *csqlite_default_conn(void)
+{
+    return g_default_conn;
+}
+
+const char *csqlite_error(void)
+{
+    return csqlite_last_error(g_default_conn);
 }
 
 csqlite_status csqlite_open(const char *path, csqlite_conn **out_conn)
@@ -92,6 +136,10 @@ csqlite_status csqlite_close(csqlite_conn *conn)
             return CSQLITE_ERR_STATE;
         }
         conn->db = NULL;
+    }
+
+    if (conn == g_default_conn) {
+        g_default_conn = NULL;
     }
 
     free(conn);
@@ -189,4 +237,44 @@ csqlite_status csqlite_rollback(csqlite_conn *conn)
     }
 
     return csqlite_exec(conn, "ROLLBACK;");
+}
+
+csqlite_status csqlite_transaction_on(csqlite_conn *conn,
+                                      csqlite_tx_fn fn,
+                                      void *ctx)
+{
+    csqlite_status st = CSQLITE_OK;
+
+    if (conn == NULL || conn->db == NULL || fn == NULL) {
+        return CSQLITE_ERR_INVALID_ARG;
+    }
+
+    st = csqlite_begin(conn);
+    if (st != CSQLITE_OK) {
+        return st;
+    }
+
+    st = fn(conn, ctx);
+    if (st == CSQLITE_OK) {
+        return csqlite_commit(conn);
+    }
+
+    /* Roll back on any callback failure and preserve the callback's status. */
+    if (csqlite_in_transaction(conn)) {
+        (void)csqlite_rollback(conn);
+    }
+    return st;
+}
+
+csqlite_status csqlite_transaction(csqlite_tx_fn fn, void *ctx)
+{
+    if (fn == NULL) {
+        return CSQLITE_ERR_INVALID_ARG;
+    }
+
+    if (g_default_conn == NULL) {
+        return CSQLITE_ERR_STATE;
+    }
+
+    return csqlite_transaction_on(g_default_conn, fn, ctx);
 }
