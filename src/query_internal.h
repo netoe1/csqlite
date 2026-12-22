@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "csqlite/query.h"
+#include "csqlite/schema.h"
 #include "sql_buf.h"
 #include "stmt.h"
 
@@ -23,6 +24,7 @@ typedef enum csqlite_query_kind {
  */
 struct csqlite_query {
     csqlite_query_kind kind;
+    const csqlite_model *model;     /* Non-NULL for queries built via csqlite_from() */
     csqlite_sql_buf table_buf;      /* Quoted base table, e.g. "users" */
     csqlite_sql_buf cols_buf;       /* SELECT projections or INSERT column list */
     csqlite_sql_buf values_buf;     /* INSERT placeholder list ("?, ?") */

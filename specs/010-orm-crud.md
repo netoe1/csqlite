@@ -1,6 +1,6 @@
 # Spec 010: Zero-SQL Mini-ORM CRUD & Struct Mapping
 
-- **Status**: Draft
+- **Status**: Implemented
 - **Module**: `orm`
 
 ## 1. Overview & Motivation
@@ -213,10 +213,10 @@ csqlite_status csqlite_fetch_all_on(csqlite_conn *conn,
 | Unexpected `NULL` in a `PRIMARY KEY` / `NOT NULL` column or other SQLite error | `CSQLITE_ERR_SQL` | `*out_count = 0`; temp query freed |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
-- [ ] **Full CRUD lifecycle via umbrella header**: Using `#include "csqlite/csqlite.h"` on the default connection (`csqlite_connect(":memory:")` + `csqlite_sync`), verify `csqlite_create` populates generated `id`, `csqlite_find_by_id` reads back the exact struct, `csqlite_update` persists changes, `csqlite_find_all` returns rows ordered by PK ascending, and `csqlite_delete_by_id` removes the row.
-- [ ] **All column types, manual PK, and nullable round-trip**: Verify `int32_t`, `int64_t`, `float`, `double`, fixed `char[N]`, fixed `BLOB`, manual non-`AUTOINCREMENT` PK insert (PK preserved), and `CSQLITE_NULLABLE` fields round-tripping `NULL` -> non-`NULL` -> `NULL` across `create`, `find_by_id`, and `update`.
-- [ ] **Model-bound Query Builder & joins**: Verify `csqlite_from`, `csqlite_where_*`, `csqlite_join`, `csqlite_left_join`, `csqlite_order_by`, `csqlite_limit`, `csqlite_offset`, `csqlite_count`, and `csqlite_fetch_all` (including `max_items` capping when more rows match and `max_items == 0` with `out_array == NULL`).
-- [ ] **Transactions & multi-DB `_on` handles**: Verify `csqlite_transaction` commits valid ORM writes and rolls back partial writes when callback returns an error, and verify `_on` CRUD operations against an independent explicit `csqlite_conn`.
-- [ ] **Missing records & constraint violations**: Verify `find_by_id` miss returns `CSQLITE_OK` with `*out_found == false` (zeroed `out_entity`), `update`/`delete_by_id` miss returns `CSQLITE_ERR_NOT_FOUND`, and `UNIQUE`/`NOT NULL`/`FOREIGN KEY` violations return `CSQLITE_ERR_CONSTRAINT` without overwriting `entity`'s PK.
-- [ ] **Range, bounds, and state error paths**: Verify `TEXT` overflow (`strlen >= col->size`), `BLOB` overflow (`blob_len > col->size`), and `int64_t` -> `int32_t` overflow return `CSQLITE_ERR_RANGE`; unterminated `char[N]` returns `CSQLITE_ERR_INVALID_ARG`; raw `csqlite_query_select` and column-count mismatch in `csqlite_fetch_all` return `CSQLITE_ERR_STATE`; disconnected calls and invalid args return expected errors (`CSQLITE_ERR_STATE` / `CSQLITE_ERR_INVALID_ARG`).
-- [ ] **Regression check**: All existing (`error`, `connection`, `transactions`, `sql_buf`, `stmt`, `query_select`, `query_write`, `schema`, `schema_ddl`) and new (`orm`) tests pass under `make test` and `make ASAN=1 test` with zero warnings and zero leaks.
+- [x] **Full CRUD lifecycle via umbrella header**: Using `#include "csqlite/csqlite.h"` on the default connection (`csqlite_connect(":memory:")` + `csqlite_sync`), verify `csqlite_create` populates generated `id`, `csqlite_find_by_id` reads back the exact struct, `csqlite_update` persists changes, `csqlite_find_all` returns rows ordered by PK ascending, and `csqlite_delete_by_id` removes the row.
+- [x] **All column types, manual PK, and nullable round-trip**: Verify `int32_t`, `int64_t`, `float`, `double`, fixed `char[N]`, fixed `BLOB`, manual non-`AUTOINCREMENT` PK insert (PK preserved), and `CSQLITE_NULLABLE` fields round-tripping `NULL` -> non-`NULL` -> `NULL` across `create`, `find_by_id`, and `update`.
+- [x] **Model-bound Query Builder & joins**: Verify `csqlite_from`, `csqlite_where_*`, `csqlite_join`, `csqlite_left_join`, `csqlite_order_by`, `csqlite_limit`, `csqlite_offset`, `csqlite_count`, and `csqlite_fetch_all` (including `max_items` capping when more rows match and `max_items == 0` with `out_array == NULL`).
+- [x] **Transactions & multi-DB `_on` handles**: Verify `csqlite_transaction` commits valid ORM writes and rolls back partial writes when callback returns an error, and verify `_on` CRUD operations against an independent explicit `csqlite_conn`.
+- [x] **Missing records & constraint violations**: Verify `find_by_id` miss returns `CSQLITE_OK` with `*out_found == false` (zeroed `out_entity`), `update`/`delete_by_id` miss returns `CSQLITE_ERR_NOT_FOUND`, and `UNIQUE`/`NOT NULL`/`FOREIGN KEY` violations return `CSQLITE_ERR_CONSTRAINT` without overwriting `entity`'s PK.
+- [x] **Range, bounds, and state error paths**: Verify `TEXT` overflow (`strlen >= col->size`), `BLOB` overflow (`blob_len > col->size`), and `int64_t` -> `int32_t` overflow return `CSQLITE_ERR_RANGE`; unterminated `char[N]` returns `CSQLITE_ERR_INVALID_ARG`; raw `csqlite_query_select` and column-count mismatch in `csqlite_fetch_all` return `CSQLITE_ERR_STATE`; disconnected calls and invalid args return expected errors (`CSQLITE_ERR_STATE` / `CSQLITE_ERR_INVALID_ARG`).
+- [x] **Regression check**: All existing (`error`, `connection`, `transactions`, `sql_buf`, `stmt`, `query_select`, `query_write`, `schema`, `schema_ddl`) and new (`orm`) tests pass under `make test` and `make ASAN=1 test` with zero warnings and zero leaks.
