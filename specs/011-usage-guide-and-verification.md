@@ -1,6 +1,6 @@
 # Spec 011: Didactic Usage Guide & Verification Documentation
 
-- **Status**: Draft
+- **Status**: Implemented
 - **Module**: `docs`
 
 ## 1. Overview & Motivation
@@ -75,8 +75,8 @@ No C11 API symbols are added or modified by this specification.
 | `CSQLITE_ERR_INTERNAL` | Unexpected internal library failure. Inspect `csqlite_error()` / `csqlite_last_error(conn)` and report with a minimal reproducer. |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
-- [ ] **Structure & readability**: `docs/USAGE.md` exists in English, contains all 6 required sections in order, stays concise and didactic, and is linked directly from `README.md`.
-- [ ] **API & link accuracy**: Every documented function name, macro, enum constant, header path, `Makefile` target, and relative Markdown link matches `include/csqlite/*.h`, `Makefile`, and existing repository files verbatim.
-- [ ] **External consumer build & run check**: A standalone C11 program using `#include "csqlite/csqlite.h"` compiles cleanly with the exact `gcc` command documented in `docs/USAGE.md` (`-std=c11 -Wall -Wextra -Werror -Wpedantic`), links against `build/default/libcsqlite.a -lsqlite3`, executes inside `/tmp` with exit code `0`, and leaves zero stray files after cleanup.
-- [ ] **60-second verification commands check**: Running `make test`, `make ASAN=1 test`, `make examples`, `make ASAN=1 examples`, and executing all 3 example binaries inside `/tmp` matches the exact expected outputs documented in `docs/USAGE.md` with zero failures and zero sanitizer errors/leaks.
-- [ ] **Regression check**: Full test suite (`59 run, 59 passed, 0 failed`) continues to pass under `make test` and `make ASAN=1 test` with zero warnings and zero stray `.db` or temporary files in `git status`.
+- [x] **Structure & readability**: `docs/USAGE.md` exists in English, contains all 6 required sections in order, stays concise and didactic, and is linked directly from `README.md`.
+- [x] **API & link accuracy**: Every documented function name, macro, enum constant, header path, `Makefile` target, and relative Markdown link matches `include/csqlite/*.h`, `Makefile`, and existing repository files verbatim.
+- [x] **External consumer build & run check**: A standalone C11 program using `#include "csqlite/csqlite.h"` compiles cleanly with the exact `gcc` command documented in `docs/USAGE.md` (`-std=c11 -Wall -Wextra -Werror -Wpedantic`), links against `build/default/libcsqlite.a -lsqlite3`, executes inside `/tmp` with exit code `0`, and leaves zero stray files after cleanup.
+- [x] **60-second verification commands check**: Running `make test`, `make ASAN=1 test`, `make examples`, `make ASAN=1 examples`, and executing all 3 example binaries inside `/tmp` matches the exact expected outputs documented in `docs/USAGE.md` with zero failures and zero sanitizer errors/leaks.
+- [x] **Regression check**: Full test suite (`59 run, 59 passed, 0 failed`) continues to pass under `make test` and `make ASAN=1 test` with zero warnings and zero stray `.db` or temporary files in `git status`.
