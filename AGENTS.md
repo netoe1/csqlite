@@ -36,7 +36,7 @@ Standard commands (once the `Makefile` is in place):
 - `tests/` — Automated unit and regression test suite
 - `docs/examples/` — Target high-level API usage examples (zero raw SQL)
 - `build/` — Generated object files, libraries, and test binaries (gitignored)
-- `.agents/rules/` — Modular coding, SQLite/ORM, SDD, commit, and testing rules
+- `.agents/rules/` — Modular coding, SQLite/ORM, SDD, commit, versioning/tagging, and testing rules
 - `backup/` — Archived legacy code; **do not modify, include, or build files from `backup/`**
 
 ## Architecture Principles
@@ -62,3 +62,9 @@ Before finishing any task:
 4. Ensure the project compiles cleanly with zero warnings (`-Werror`).
 5. Verify the full automated regression suite passes (`make test` and `make ASAN=1 test`).
 6. Never leave stray `.db` or temporary files in the repository.
+
+### Versioning & Git Tags
+- Follow **Semantic Versioning** (`vMAJOR.MINOR.PATCH`, with `-alpha.N`, `-beta.N`, or `-rc.N` suffixes for pre-releases).
+- Always use **annotated tags** (`git tag -a <tag> -m "<English summary>"`) on a clean, pushed commit where `make test` and `make ASAN=1 test` pass.
+- Push tags explicitly with `git push origin <tag>` (plain `git push` does not upload tags), and only create/push tags when explicitly requested by the user.
+- See `.agents/rules/versioning-and-tags.md` for the full checklist and GitHub Release notes.
