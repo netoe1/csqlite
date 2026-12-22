@@ -25,9 +25,14 @@ LIB_OBJS := $(patsubst src/%.c,$(BUILD_DIR)/src/%.o,$(LIB_SRCS))
 TEST_SRCS := $(wildcard tests/*.c)
 TEST_OBJS := $(patsubst tests/%.c,$(BUILD_DIR)/tests/%.o,$(TEST_SRCS))
 
-DEPS := $(LIB_OBJS:.o=.d) $(TEST_OBJS:.o=.d)
+EXAMPLE_SRCS := $(wildcard docs/examples/*.c)
+EXAMPLE_OBJS := $(patsubst docs/examples/%.c,$(BUILD_DIR)/examples/%.o,$(EXAMPLE_SRCS))
+EXAMPLE_BINS := $(patsubst docs/examples/%.c,$(BUILD_DIR)/examples/%,$(EXAMPLE_SRCS))
 
-.PHONY: all lib test clean
+DEPS := $(LIB_OBJS:.o=.d) $(TEST_OBJS:.o=.d) $(EXAMPLE_OBJS:.o=.d)
+
+.PHONY: all lib test examples clean
+.SECONDARY: $(EXAMPLE_OBJS)
 
 all: lib
 
@@ -51,6 +56,16 @@ $(TEST_TARGET): $(TEST_OBJS) $(LIB_TARGET)
 
 test: $(TEST_TARGET)
 	./$(TEST_TARGET)
+
+examples: $(EXAMPLE_BINS)
+
+$(BUILD_DIR)/examples/%.o: docs/examples/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/examples/%: $(BUILD_DIR)/examples/%.o $(LIB_TARGET)
+	@mkdir -p $(@D)
+	$(CC) $(LDFLAGS) $< $(LIB_TARGET) $(LDLIBS) -o $@
 
 clean:
 	rm -rf build
