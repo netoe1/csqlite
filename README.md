@@ -81,13 +81,16 @@ make test
 # Run the regression suite with AddressSanitizer and UndefinedBehaviorSanitizer
 make ASAN=1 test
 
+# Build all runnable usage examples (build/default/examples/*)
+make examples
+
 # Remove all generated build artifacts
 make clean
 ```
 
 ## Usage Examples
 
-The showcase below illustrates the target high-level API (zero raw SQL, default connection with optional explicit handles, and automatic transactions). Full showcase files live in [`docs/examples/`](docs/examples/README.md).
+The examples below use the implemented high-level API (zero raw SQL, default connection with optional explicit handles, and automatic transactions). Full runnable source files live in [`docs/examples/`](docs/examples/README.md) and are built with `make examples`.
 
 ### 1. Quickstart: Models & Mini-ORM CRUD
 
@@ -175,7 +178,7 @@ if (csqlite_open("analytics.db", &analytics) == CSQLITE_OK) {
 | **Phase 1** | Default (`csqlite_connect`) & explicit (`csqlite_open`) connections, explicit & callback transactions (`csqlite_transaction`) | Done |
 | **Phase 2** | Query Builder (`sql_buf`, typed `csqlite_value` & prepared statements, `SELECT`/`INSERT`/`UPDATE`/`DELETE` builders) | Done |
 | **Phase 3** | Declarative `CSQLITE_MODEL` schema descriptors & `csqlite_sync` DDL | Done |
-| **Phase 4** | Mini-ORM CRUD & struct mapping (`csqlite_create`, `find_by_id`, `update`, `delete_by_id`) | Planned |
+| **Phase 4** | Mini-ORM CRUD & struct mapping (`csqlite_create`, `find_by_id`, `update`, `delete_by_id`) | Done |
 
 ## Directory Layout
 
@@ -187,7 +190,7 @@ if (csqlite_open("analytics.db", &analytics) == CSQLITE_OK) {
 ├── src/                   # C11 library implementation
 ├── tests/                 # Automated unit & regression test suite (:memory: DBs)
 ├── specs/                 # Specific feature specifications (Spec-Driven Development)
-├── docs/examples/         # Target high-level API usage examples (zero raw SQL)
+├── docs/examples/         # Runnable high-level API usage examples (zero raw SQL)
 ├── .agents/rules/         # Repository coding, SDD, testing, and commit rules
 ├── Makefile               # Build and test system
 ├── AGENTS.md              # Repository-wide engineering guidelines
