@@ -4,6 +4,8 @@
 
 Its goal is to let C developers work with SQLite **without writing raw SQL or boilerplate**: define a C struct, declare a model once, and let `csqlite` handle connection management, schema syncing, parameterized queries, struct mapping, and automatic transactions — with zero SQL injection by construction and strict memory safety.
 
+> New to `csqlite`? Read the **[Usage & Verification Guide](docs/USAGE.md)** to verify your setup in 60 seconds and integrate `csqlite` into your C11 project.
+
 ## Architecture
 
 The library is organized into four cleanly separated layers:
@@ -90,7 +92,7 @@ make clean
 
 ## Usage Examples
 
-The examples below use the implemented high-level API (zero raw SQL, default connection with optional explicit handles, and automatic transactions). Full runnable source files live in [`docs/examples/`](docs/examples/README.md) and are built with `make examples`.
+The examples below use the implemented high-level API (zero raw SQL, default connection with optional explicit handles, and automatic transactions). See the **[Usage & Verification Guide](docs/USAGE.md)** for a step-by-step walkthrough and integration instructions, or browse the runnable source files in [`docs/examples/`](docs/examples/README.md) (built with `make examples`).
 
 ### 1. Quickstart: Models & Mini-ORM CRUD
 
@@ -190,7 +192,9 @@ if (csqlite_open("analytics.db", &analytics) == CSQLITE_OK) {
 ├── src/                   # C11 library implementation
 ├── tests/                 # Automated unit & regression test suite (:memory: DBs)
 ├── specs/                 # Specific feature specifications (Spec-Driven Development)
-├── docs/examples/         # Runnable high-level API usage examples (zero raw SQL)
+├── docs/
+│   ├── USAGE.md           # Didactic usage guide, cheatsheet, and verification steps
+│   └── examples/          # Runnable high-level API usage examples (zero raw SQL)
 ├── .agents/rules/         # Repository coding, SDD, testing, and commit rules
 ├── Makefile               # Build and test system
 ├── AGENTS.md              # Repository-wide engineering guidelines
