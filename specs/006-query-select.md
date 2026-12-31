@@ -159,7 +159,7 @@ const void *csqlite_row_blob(const csqlite_row *row, int col, size_t *out_size);
 | Condition | Return Code / Value | Side Effects / Cleanup |
 | :--- | :--- | :--- |
 | Invalid table or OOM in `csqlite_query_select` | `NULL` | All partial memory freed |
-| `q == NULL`, invalid identifier, invalid enum, `on_row == NULL`, or `out_count == NULL` | `CSQLITE_ERR_INVALID_ARG` | Latched on `q` if `q != NULL`; `*out_count = 0` if non-`NULL` |
+| `q == NULL`, invalid identifier, invalid enum, `on_row == NULL`, or `out_count == NULL` | `CSQLITE_ERR_INVALID_ARG` | Latched only on builder mutation errors; invalid execution arguments leave status unchanged; `*out_count = 0` if non-`NULL` |
 | `csqlite_query_or_where` with no prior `WHERE` predicate | `CSQLITE_ERR_STATE` | Latched on `q`; `where_buf` unchanged |
 | `column`, `join`, `order_by`, `limit`, `offset`, `each*`, or `count*` called on a non-`SELECT` query | `CSQLITE_ERR_STATE` | Latched on mutators; unlatched on execution |
 | Negative `limit` or `offset` (`< 0`) | `CSQLITE_ERR_RANGE` | Latched on `q` |
@@ -168,6 +168,7 @@ const void *csqlite_row_blob(const csqlite_row *row, int col, size_t *out_size);
 | Callback returns non-`CSQLITE_OK` error `st` | `st` | Iteration stops; statement finalized |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] Invalid execution arguments leave a healthy query usable.
 - [x] An unknown quoted projection must fail with `CSQLITE_ERR_SQL`.
 - [x] **SQL generation & clauses**: Verify exact SQL strings for `SELECT *`, explicit columns, `WHERE` + `AND` + `OR` + `IS NULL` + `IS NOT NULL`, `INNER JOIN` / `LEFT JOIN`, multi-column `ORDER BY`, `LIMIT` + `OFFSET`, `OFFSET`-only (`LIMIT -1 OFFSET N`), and idempotent repeated `csqlite_query_sql(q)`.
 - [x] **Live execution (`filter`, `sort`, `paginate`, `count`)**: Populate `:memory:` `users` table, run `csqlite_where_gte` + `csqlite_and_where_like` + `csqlite_order_by` + `csqlite_limit` + `csqlite_offset`, verify exact rows and verify `csqlite_count_on()` ignores `LIMIT`/`OFFSET`.

@@ -478,9 +478,36 @@ static void test_unknown_column_preserves_rows(csqlite_test_state *state)
     TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
 }
 
+
+static void test_duplicate_assignments_and_execution_args(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    csqlite_query *q = NULL;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn, "CREATE TABLE t(age INTEGER)"));
+    q = csqlite_query_insert("t");
+    TEST_ASSERT(state, q != NULL);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_query_set(q, "age", csqlite_int(20)));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_query_exec_on(NULL, q));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_query_status(q));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_query_exec_on(conn, q));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_query_set(q, "AGE", csqlite_int(30)));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_query_status(q));
+    TEST_ASSERT_EQ_INT(state, 1, csqlite_query_param_count(q));
+    csqlite_query_free(q);
+    q = csqlite_query_update("t");
+    TEST_ASSERT(state, q != NULL);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_query_set(q, "Age", csqlite_int(20)));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_query_set(q, "age", csqlite_int(30)));
+    TEST_ASSERT_EQ_INT(state, 1, csqlite_query_param_count(q));
+    csqlite_query_free(q);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
 void register_query_write_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "query_write");
+    TEST_RUN(state, test_duplicate_assignments_and_execution_args);
     TEST_RUN(state, test_write_sql_generation);
     TEST_RUN(state, test_insert_exec_rowid_and_types);
     TEST_RUN(state, test_update_exec_and_where_before_set_order);

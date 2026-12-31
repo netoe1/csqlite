@@ -715,6 +715,10 @@ csqlite_status csqlite_query_each(csqlite_query *q,
         return CSQLITE_ERR_INVALID_ARG;
     }
 
+    if (q->status != CSQLITE_OK) {
+        return q->status;
+    }
+
     conn = csqlite_default_conn();
     if (conn == NULL) {
         return CSQLITE_ERR_STATE;
@@ -772,6 +776,10 @@ csqlite_status csqlite_count(csqlite_query *q, int64_t *out_count)
         return CSQLITE_ERR_INVALID_ARG;
     }
 
+    if (q->status != CSQLITE_OK) {
+        return q->status;
+    }
+
     conn = csqlite_default_conn();
     if (conn == NULL) {
         return CSQLITE_ERR_STATE;
@@ -796,6 +804,11 @@ const char *csqlite_row_col_name(const csqlite_row *row, int col)
     }
 
     return sqlite3_column_name(row->stmt, col);
+}
+
+int csqlite_row_storage_class(const csqlite_row *row, int col)
+{
+    return row_col_valid(row, col) ? sqlite3_column_type(row->stmt, col) : SQLITE_NULL;
 }
 
 bool csqlite_row_is_null(const csqlite_row *row, int col)

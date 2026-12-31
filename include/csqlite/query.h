@@ -83,7 +83,8 @@ csqlite_query *csqlite_query_delete(const char *table);
 void csqlite_query_free(csqlite_query *q);
 
 /*
- * Returns the latched sticky error on `q`, or CSQLITE_OK if healthy.
+ * Returns the latched builder error on `q`, or CSQLITE_OK if healthy.
+ * Execution argument errors do not latch a builder error.
  * Returns CSQLITE_ERR_INVALID_ARG if `q` is NULL.
  */
 csqlite_status csqlite_query_status(const csqlite_query *q);
@@ -93,7 +94,9 @@ csqlite_status csqlite_query_status(const csqlite_query *q);
  * - On INSERT: appends column and "?" placeholder to INSERT INTO ... VALUES (...)
  * - On UPDATE: appends `"column" = ?` to the SET clause
  * `column` must be a single unqualified identifier; returns CSQLITE_ERR_STATE
- * if called on a SELECT or DELETE query.
+ * if called on a SELECT or DELETE query. Duplicate columns (ASCII case-
+ * insensitive) return CSQLITE_ERR_INVALID_ARG without adding an assignment.
+ * NaN values return CSQLITE_ERR_RANGE.
  */
 csqlite_status csqlite_query_set(csqlite_query *q,
                                  const char *column,

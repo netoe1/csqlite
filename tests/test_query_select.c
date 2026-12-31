@@ -521,9 +521,28 @@ static void test_select_error_paths_and_sticky_status(csqlite_test_state *state)
     TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
 }
 
+
+static void test_execution_argument_errors_recoverable(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    csqlite_query *q = csqlite_query_select("t");
+    int64_t count = -1;
+    TEST_ASSERT(state, q != NULL);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn, "CREATE TABLE t(id INTEGER)"));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_query_each_on(conn, q, NULL, NULL));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_count_on(conn, q, NULL));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_query_status(q));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_count_on(conn, q, &count));
+    TEST_ASSERT_EQ_INT(state, 0, count);
+    csqlite_query_free(q);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
 void register_query_select_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "query_select");
+    TEST_RUN(state, test_execution_argument_errors_recoverable);
     TEST_RUN(state, test_select_sql_generation_and_clauses);
     TEST_RUN(state, test_select_exec_filter_sort_paginate);
     TEST_RUN(state, test_select_join_and_null_predicates);

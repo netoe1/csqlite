@@ -1,5 +1,7 @@
 #include "query_internal.h"
 
+#include <string.h>
+
 csqlite_query *csqlite_query_insert(const char *table)
 {
     return csqlite_query_alloc(CSQLITE_QUERY_INSERT, table);
@@ -79,6 +81,35 @@ cleanup:
     return st;
 }
 
+static char ascii_lower(char ch)
+{
+    return ch >= 'A' && ch <= 'Z' ? (char)(ch + ('a' - 'A')) : ch;
+}
+
+/* Assignment buffers contain only validated, quoted column identifiers. */
+static bool has_assignment(const csqlite_query *q, const char *column)
+{
+    const csqlite_sql_buf *buf = q->kind == CSQLITE_QUERY_INSERT
+        ? &q->cols_buf : &q->set_buf;
+    const char *start = csqlite_sql_buf_str(buf);
+    size_t column_len = strlen(column);
+    while ((start = strchr(start, '"')) != NULL) {
+        const char *end = strchr(++start, '"');
+        size_t n = (size_t)(end - start);
+        if (column_len == n) {
+            size_t i = 0;
+            while (i < n && ascii_lower(start[i]) == ascii_lower(column[i])) {
+                i++;
+            }
+            if (i == n) {
+                return true;
+            }
+        }
+        start = end + 1;
+    }
+    return false;
+}
+
 csqlite_status csqlite_query_set(csqlite_query *q,
                                  const char *column,
                                  csqlite_value val)
@@ -95,8 +126,8 @@ csqlite_status csqlite_query_set(csqlite_query *q,
         return csqlite_query_fail(q, CSQLITE_ERR_STATE);
     }
 
-    /* Reject invalid/qualified identifiers before pushing any parameter. */
-    if (!csqlite_ident_is_valid(column)) {
+    /* Reject invalid or duplicate columns before pushing any parameter. */
+    if (!csqlite_ident_is_valid(column) || has_assignment(q, column)) {
         return csqlite_query_fail(q, CSQLITE_ERR_INVALID_ARG);
     }
 
@@ -357,6 +388,10 @@ csqlite_status csqlite_query_exec(csqlite_query *q)
 
     if (q == NULL) {
         return CSQLITE_ERR_INVALID_ARG;
+    }
+
+    if (q->status != CSQLITE_OK) {
+        return q->status;
     }
 
     conn = csqlite_default_conn();

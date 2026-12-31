@@ -9,6 +9,9 @@
 #include "sql_buf.h"
 #include "stmt.h"
 
+/* SQLite storage class of a valid row column. */
+int csqlite_row_storage_class(const csqlite_row *row, int col);
+
 /* UTF-8 payload length after a successful csqlite_row_text() on this column. */
 size_t csqlite_row_text_bytes(const csqlite_row *row, int col);
 

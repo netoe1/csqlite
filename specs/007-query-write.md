@@ -45,6 +45,7 @@ csqlite_status csqlite_query_exec_on(csqlite_conn *conn, csqlite_query *q);
 - **Column assignments (`csqlite_query_set`)**:
   - Allowed only on `INSERT` and `UPDATE` queries (`CSQLITE_ERR_STATE` on `SELECT` or `DELETE`).
   - `column` must be a single unqualified identifier (`csqlite_ident_is_valid(column)`); qualified `"table.col"` names are rejected with `CSQLITE_ERR_INVALID_ARG`.
+  - Rejects repeated column assignments (ASCII case-insensitive) with sticky `CSQLITE_ERR_INVALID_ARG` before modifying assignments.
   - Pushes `val` into `set_params` (deep-copied) and appends the column/placeholder (`"col"` + `?` for `INSERT`; `"col" = ?` for `UPDATE`).
 - **`WHERE` clauses on write queries**:
   - Allowed on `UPDATE` and `DELETE`; rejected on `INSERT` with `CSQLITE_ERR_STATE`.
@@ -71,13 +72,14 @@ csqlite_status csqlite_query_exec_on(csqlite_conn *conn, csqlite_query *q);
 | Condition | Return Code / Value | Side Effects / Cleanup |
 | :--- | :--- | :--- |
 | Invalid `table` or OOM in write constructor | `NULL` | Partial memory freed |
-| `q == NULL`, `conn == NULL`, invalid/qualified `column` in `set`, or invalid `val` | `CSQLITE_ERR_INVALID_ARG` | Latched on `q` when `q != NULL` |
+| `q == NULL`, `conn == NULL`, invalid/qualified/duplicate `column` in `set`, or invalid `val` | `CSQLITE_ERR_INVALID_ARG` | Latched only on builder mutation errors; invalid execution arguments leave status unchanged |
 | Kind mismatch (e.g., `set` on `DELETE`, `where` on `INSERT`, `exec` on `SELECT`, `each` on `INSERT`) | `CSQLITE_ERR_STATE` | Latched on mutator mismatch; unlatched on execution mismatch |
 | Empty `INSERT`/`UPDATE` (`0` `set` calls) or unfiltered `UPDATE`/`DELETE` without opt-in | `CSQLITE_ERR_STATE` (`NULL` from `_sql`) | `q->status` stays `CSQLITE_OK` so caller can complete `q` |
 | `csqlite_query_exec` when default connection is closed | `CSQLITE_ERR_STATE` | No SQL executed |
 | SQLite constraint violation (`UNIQUE`, `NOT NULL`, `FOREIGN KEY`, `CHECK`) | `CSQLITE_ERR_CONSTRAINT` | Statement finalized; temporary combined list freed |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] Reject duplicate INSERT and UPDATE assignments case-insensitively; invalid execution arguments leave a healthy query usable.
 - [x] UPDATE and DELETE with an unknown column in IS NOT NULL return `CSQLITE_ERR_SQL` and preserve all rows.
 - [x] **SQL generation**: Verify exact SQL and `csqlite_query_param_count()` for `INSERT`, filtered `UPDATE`, unfiltered `UPDATE`, filtered `DELETE`, and unfiltered `DELETE`.
 - [x] **INSERT execution & types**: Insert rows with all 5 SQLite types (`NULL`, `INT`, `REAL`, `TEXT`, `BLOB`), verify `csqlite_last_insert_rowid()`, `csqlite_changes()`, and read back via `csqlite_query_select`.
