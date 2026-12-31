@@ -78,7 +78,7 @@ int csqlite_changes(const csqlite_conn *conn);
   - Returns the currently active default `csqlite_conn *`, or `NULL` when disconnected.
 - `csqlite_last_error(conn)`:
   - If `conn == NULL` or `conn->db == NULL`, returns `"no active connection"`.
-  - Otherwise returns `sqlite3_errmsg(conn->db)`.
+  - Otherwise returns the preserved transaction failure message, if available, or `sqlite3_errmsg(conn->db)`. The preserved message is cleared on the next SQL execution attempt.
 - `csqlite_error(void)`:
   - Equivalent to `csqlite_last_error(csqlite_default_conn())`.
 - `csqlite_exec(conn, sql)`:
@@ -89,7 +89,7 @@ int csqlite_changes(const csqlite_conn *conn);
     - `SQLITE_CONSTRAINT` -> `CSQLITE_ERR_CONSTRAINT`
     - `SQLITE_NOMEM` -> `CSQLITE_ERR_NOMEM`
     - `SQLITE_IOERR` -> `CSQLITE_ERR_IO`
-    - `SQLITE_BUSY` -> `CSQLITE_ERR_STATE`
+    - `SQLITE_BUSY` or `SQLITE_AUTH` -> `CSQLITE_ERR_STATE`
     - `SQLITE_RANGE` -> `CSQLITE_ERR_RANGE`
     - Any other non-zero code -> `CSQLITE_ERR_SQL`
 - `csqlite_last_insert_rowid(conn)` and `csqlite_changes(conn)`:
@@ -101,7 +101,7 @@ int csqlite_changes(const csqlite_conn *conn);
 - `csqlite_connect()` owns the default `csqlite_conn` internally and releases it on `csqlite_disconnect()`.
 - Passing `csqlite_default_conn()` directly to `csqlite_close()` is safe and automatically resets the default pointer to `NULL`.
 - If `sqlite3_open_v2()` or `PRAGMA foreign_keys = ON;` fails, `csqlite_open()` closes any non-`NULL` `sqlite3*` handle, frees `csqlite_conn`, and ensures `*out_conn == NULL`.
-- `csqlite_last_error()` and `csqlite_error()` return pointers managed by SQLite (or a static string literal); callers must never free them.
+- `csqlite_last_error()` and `csqlite_error()` return pointers managed by SQLite or the connection (or a static string literal); callers must never free them.
 
 ## 6. Error Handling
 | Condition | Return Code | Side Effects / Cleanup |

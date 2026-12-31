@@ -58,8 +58,8 @@ bool csqlite_in_transaction(const csqlite_conn *conn);
   - Returns `CSQLITE_ERR_INVALID_ARG` if `conn == NULL`, `conn->db == NULL`, or `fn == NULL` (without calling `fn`).
   - Calls `csqlite_begin(conn)`. If `begin` fails (e.g., already in a transaction -> `CSQLITE_ERR_STATE`), returns that status immediately without invoking `fn`.
   - Invokes `st = fn(conn, ctx)` inside the active transaction (`ctx` may be `NULL`).
-  - The callback borrows the connection. Closing it directly or via disconnect returns `CSQLITE_ERR_STATE` until the callback returns.
-  - If `st == CSQLITE_OK`, calls `csqlite_commit(conn)` and returns the commit status. On commit failure attempt rollback if still active, preserving the commit error.
+  - The callback borrows the connection. Closing it directly or via disconnect, explicitly beginning/committing/rolling back, or executing raw SQL transaction/savepoint control returns `CSQLITE_ERR_STATE` until the callback returns. SQLite authorization rejects transaction control even in stacked SQL. If SQLite automatically rolls back, subsequent SQL execution during the callback returns `CSQLITE_ERR_STATE` to prevent autocommit writes.
+  - If `st == CSQLITE_OK`, calls `csqlite_commit(conn)` and returns the commit status. On commit failure attempt rollback if still active, preserving the commit status and SQLite error message when allocation permits. Preserve a callback SQLite error message across automatic rollback as well.
   - If `st != CSQLITE_OK`, checks `csqlite_in_transaction(conn)` and calls `csqlite_rollback(conn)` if still active, then returns the callback's original status `st`.
 - `csqlite_transaction(fn, ctx)`:
   - Returns `CSQLITE_ERR_INVALID_ARG` if `fn == NULL`.
@@ -67,9 +67,9 @@ bool csqlite_in_transaction(const csqlite_conn *conn);
   - Otherwise delegates directly to `csqlite_transaction_on(csqlite_default_conn(), fn, ctx)`.
 
 ## 5. Memory & Resource Ownership
-- No heap allocations are performed by transaction functions.
+- Automatic rollback may copy the SQLite error message to connection-owned storage, freed on the next SQL execution attempt or connection close.
 - `ctx` is an opaque caller-owned pointer passed directly to `fn`; `csqlite` never dereferences or frees `ctx`.
-- All SQLite error strings produced internally are freed immediately via `csqlite_exec()`.
+- SQLite error strings allocated by `sqlite3_exec()` are freed immediately; preserved errors are connection-owned.
 
 ## 6. Error Handling
 | Condition | Return Code | Side Effects / Cleanup |
@@ -79,9 +79,11 @@ bool csqlite_in_transaction(const csqlite_conn *conn);
 | `csqlite_begin()` or `csqlite_transaction*()` while already in a transaction | `CSQLITE_ERR_STATE` | Existing transaction remains active; `fn` not called |
 | `csqlite_commit()` or `csqlite_rollback()` with no active transaction | `CSQLITE_ERR_STATE` | No state modified |
 | Callback returns non-`CSQLITE_OK` error `st` | Callback's `st` | Active transaction rolled back automatically |
+| Explicit transaction control or further SQL after automatic rollback inside callback | `CSQLITE_ERR_STATE` | No transaction-control or further SQL statement is executed |
 | SQLite failure executing transaction statement | Mapped `csqlite_status` | Error message available via `csqlite_last_error()` |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] Reject direct and raw transaction control during callbacks; reject further SQL after automatic rollback; preserve deferred commit error details.
 - [x] Verify deferred FK commit failure rolls back and both close paths reject callback attempts without invalidating the handle.
 - [x] **Commit persists changes**: Begin transaction, insert a row, verify `csqlite_in_transaction() == true`, commit, verify `csqlite_in_transaction() == false`, verify the row persists.
 - [x] **Rollback reverts changes**: Begin transaction, insert a row, rollback, verify `csqlite_in_transaction() == false`, verify the row was reverted.

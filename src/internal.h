@@ -13,6 +13,7 @@
 struct csqlite_conn {
     sqlite3 *db;
     bool in_tx_callback;
+    char *saved_error; /* SQLite-allocated message preserved across rollback. */
 };
 
 /*
@@ -20,5 +21,8 @@ struct csqlite_conn {
  * to the corresponding public csqlite_status value.
  */
 csqlite_status csqlite_map_sqlite_err(int sqlite_rc);
+
+/* Clears a preserved error and rejects SQL after a callback transaction ended. */
+csqlite_status csqlite_before_sql(csqlite_conn *conn);
 
 #endif /* CSQLITE_INTERNAL_H */

@@ -1,4 +1,4 @@
-#include "csqlite/connection.h"
+#include "csqlite/csqlite.h"
 #include "test_harness.h"
 
 static void test_transaction_commit_persists(csqlite_test_state *state)
@@ -222,9 +222,11 @@ static void test_deferred_commit_rollback(csqlite_test_state *state)
         "CREATE TABLE child(pid REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);"));
     TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_CONSTRAINT,
                        csqlite_transaction_on(conn, insert_orphan, NULL));
+    TEST_ASSERT(state, strstr(csqlite_last_error(conn), "FOREIGN KEY") != NULL);
     TEST_ASSERT(state, !csqlite_in_transaction(conn));
     TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn, "DELETE FROM child"));
     TEST_ASSERT_EQ_INT(state, 0, csqlite_changes(conn));
+    TEST_ASSERT(state, strstr(csqlite_last_error(conn), "FOREIGN KEY") == NULL);
     TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
 }
 
@@ -248,9 +250,61 @@ static void test_reject_callback_close(csqlite_test_state *state)
     TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_disconnect());
 }
 
+
+static csqlite_status try_transaction_control(csqlite_conn *conn, void *ctx)
+{
+    (void)ctx;
+    if (csqlite_exec(conn, "INSERT INTO notes VALUES(1)") != CSQLITE_OK ||
+        csqlite_commit(conn) != CSQLITE_ERR_STATE ||
+        csqlite_rollback(conn) != CSQLITE_ERR_STATE ||
+        csqlite_begin(conn) != CSQLITE_ERR_STATE ||
+        csqlite_exec(conn, "INSERT INTO notes VALUES(2); END") != CSQLITE_ERR_STATE ||
+        csqlite_exec(conn, "SAVEPOINT nested") != CSQLITE_ERR_STATE ||
+        !csqlite_in_transaction(conn)) {
+        return CSQLITE_ERR_INTERNAL;
+    }
+    return CSQLITE_ERR_RANGE;
+}
+
+static csqlite_status try_after_auto_rollback(csqlite_conn *conn, void *ctx)
+{
+    (void)ctx;
+    if (csqlite_exec(conn, "INSERT INTO notes VALUES(1)") != CSQLITE_OK ||
+        csqlite_exec(conn, "INSERT OR ROLLBACK INTO notes VALUES(1)") != CSQLITE_ERR_CONSTRAINT ||
+        csqlite_in_transaction(conn) ||
+        csqlite_exec(conn, "INSERT INTO notes VALUES(2)") != CSQLITE_ERR_STATE) {
+        return CSQLITE_ERR_INTERNAL;
+    }
+    csqlite_query *q = csqlite_query_insert("notes");
+    if (q == NULL) {
+        return CSQLITE_ERR_NOMEM;
+    }
+    csqlite_status st = csqlite_query_set(q, "id", csqlite_int(3));
+    if (st == CSQLITE_OK) {
+        st = csqlite_query_exec_on(conn, q);
+    }
+    csqlite_query_free(q);
+    return st == CSQLITE_ERR_STATE ? CSQLITE_ERR_CONSTRAINT : CSQLITE_ERR_INTERNAL;
+}
+
+static void test_callback_transaction_control(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn, "CREATE TABLE notes(id INTEGER PRIMARY KEY)"));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_RANGE, csqlite_transaction_on(conn, try_transaction_control, NULL));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn, "DELETE FROM notes"));
+    TEST_ASSERT_EQ_INT(state, 0, csqlite_changes(conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_CONSTRAINT, csqlite_transaction_on(conn, try_after_auto_rollback, NULL));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn, "DELETE FROM notes"));
+    TEST_ASSERT_EQ_INT(state, 0, csqlite_changes(conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
 void register_transaction_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "transactions");
+    TEST_RUN(state, test_callback_transaction_control);
     TEST_RUN(state, test_transaction_commit_persists);
     TEST_RUN(state, test_transaction_rollback_reverts);
     TEST_RUN(state, test_transaction_invalid_state);

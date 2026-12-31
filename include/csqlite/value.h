@@ -40,7 +40,7 @@ csqlite_value csqlite_null(void);
 /* Returns a 64-bit integer value. */
 csqlite_value csqlite_int(int64_t v);
 
-/* Returns a double-precision floating-point value. */
+/* Returns a double-precision value. Binding NaN returns CSQLITE_ERR_RANGE. */
 csqlite_value csqlite_real(double v);
 
 /*

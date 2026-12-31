@@ -14,8 +14,11 @@ typedef struct csqlite_conn csqlite_conn;
 
 /*
  * Transaction callbacks borrow the connection until they return.
- * Closing it directly or via csqlite_disconnect() returns CSQLITE_ERR_STATE.
- * A failed commit triggers rollback if still active and returns the commit error.
+ * Closing it, explicitly controlling transactions, or issuing transaction/
+ * savepoint SQL during the callback returns CSQLITE_ERR_STATE. If SQLite
+ * automatically rolls back, further SQL in the callback is rejected.
+ * A failed commit triggers rollback if still active and preserves the commit
+ * status and SQLite error message when allocation permits.
  * Returning CSQLITE_OK commits the transaction; any other status triggers
  * an automatic rollback and is returned back to the caller.
  */
@@ -48,7 +51,8 @@ csqlite_conn *csqlite_default_conn(void);
 /*
  * Returns the latest SQLite error message on the default connection,
  * or "no active connection" when disconnected.
- * The returned string is owned by SQLite (or static) and must not be freed.
+ * The returned string is owned by the connection, SQLite, or static storage.
+ * It must not be freed.
  */
 const char *csqlite_error(void);
 
@@ -76,8 +80,8 @@ csqlite_status csqlite_close(csqlite_conn *conn);
 /*
  * Returns the latest SQLite error message associated with `conn`.
  * Returns "no active connection" if `conn` is NULL or not open.
- * The returned string is owned by SQLite (or static) and must not be freed;
- * it remains valid until the next SQLite API call on `conn`.
+ * The returned string is borrowed from the connection or SQLite (or static).
+ * It must not be freed; it remains valid until the next SQLite API call on the connection or close.
  */
 const char *csqlite_last_error(const csqlite_conn *conn);
 
@@ -120,19 +124,19 @@ csqlite_status csqlite_transaction_on(csqlite_conn *conn,
 
 /*
  * Starts an explicit SQLite transaction (BEGIN TRANSACTION).
- * Returns CSQLITE_ERR_STATE if a transaction is already active on `conn`.
+ * Returns CSQLITE_ERR_STATE if a transaction or callback is already active.
  */
 csqlite_status csqlite_begin(csqlite_conn *conn);
 
 /*
  * Commits the currently active transaction on `conn`.
- * Returns CSQLITE_ERR_STATE if no transaction is active.
+ * Returns CSQLITE_ERR_STATE if no transaction is active or during a callback.
  */
 csqlite_status csqlite_commit(csqlite_conn *conn);
 
 /*
  * Rolls back the currently active transaction on `conn`, reverting
- * uncommitted changes. Returns CSQLITE_ERR_STATE if no transaction is active.
+ * uncommitted changes. Returns CSQLITE_ERR_STATE if no transaction is active or during a callback.
  */
 csqlite_status csqlite_rollback(csqlite_conn *conn);
 

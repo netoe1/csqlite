@@ -1,6 +1,7 @@
 #include "stmt.h"
 
 #include <limits.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -107,7 +108,11 @@ csqlite_status csqlite_param_list_push(csqlite_param_list *list, csqlite_value v
     switch (val.type) {
     case CSQLITE_VAL_NULL:
     case CSQLITE_VAL_INT:
+        break;
     case CSQLITE_VAL_REAL:
+        if (isnan(val.as.f64)) {
+            return CSQLITE_ERR_RANGE;
+        }
         break;
 
     case CSQLITE_VAL_TEXT:
@@ -260,6 +265,11 @@ static csqlite_status prepare_and_bind(csqlite_conn *conn,
 
     if (conn == NULL || conn->db == NULL || sql == NULL || sql[0] == '\0') {
         return CSQLITE_ERR_INVALID_ARG;
+    }
+
+    st = csqlite_before_sql(conn);
+    if (st != CSQLITE_OK) {
+        return st;
     }
 
     rc = sqlite3_prepare_v2(conn->db, sql, -1, &stmt, &tail);

@@ -109,6 +109,7 @@ csqlite_status csqlite_stmt_query(csqlite_conn *conn,
 - **Parameter list (`csqlite_param_list`)**:
   - `csqlite_param_list_init(list)` zero-initializes `list`; safe no-op if `list == NULL`.
   - `csqlite_param_list_push(list, val)`:
+    - Rejects REAL NaN with `CSQLITE_ERR_RANGE` without modifying the list.
     - Deep-copies `TEXT` (`strlen + 1` bytes) and `BLOB` (`size` bytes when `size > 0`) onto the heap so callers can safely modify or free source buffers immediately after pushing.
     - For zero-length `BLOB` (`data != NULL && size == 0`), stores a non-`NULL` empty sentinel with `owned = NULL` so SQLite binds a zero-length BLOB rather than `NULL`.
     - Grows arrays geometrically (starting at capacity 8) with overflow checks.
@@ -134,7 +135,7 @@ csqlite_status csqlite_stmt_query(csqlite_conn *conn,
 | Condition | Return Code | Side Effects / Cleanup |
 | :--- | :--- | :--- |
 | `list == NULL`, unknown `val.type`, `TEXT` with `NULL`, `BLOB` with `data == NULL && size > 0` | `CSQLITE_ERR_INVALID_ARG` | List unchanged |
-| `TEXT` or `BLOB` byte length `> INT_MAX`, or capacity overflow | `CSQLITE_ERR_RANGE` | List unchanged |
+| `TEXT` or `BLOB` byte length `> INT_MAX`, NaN REAL parameter, or capacity overflow | `CSQLITE_ERR_RANGE` | List unchanged |
 | Heap allocation failure in `push` | `CSQLITE_ERR_NOMEM` | Temporary copy freed; list unchanged |
 | `conn == NULL`, closed handle, `sql == NULL`, empty/whitespace SQL, or `on_row == NULL` | `CSQLITE_ERR_INVALID_ARG` | No SQL executed; `stmt` finalized if prepared |
 | Stacked multi-statement SQL in `tail` or parameter count mismatch | `CSQLITE_ERR_INVALID_ARG` | `stmt` finalized; no execution |
@@ -142,6 +143,7 @@ csqlite_status csqlite_stmt_query(csqlite_conn *conn,
 | `on_row` returns non-`CSQLITE_OK` status `st` | `st` | Iteration stops; `stmt` finalized |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] Reject NaN parameters without modifying the list.
 - [x] **Value constructors & owned param list**: Verify all 5 constructors, `csqlite_text(NULL)` -> `NULL`, `csqlite_blob(NULL, 0)` -> `NULL`, invalid manually-built values rejected, deep-copy independence when caller mutates stack buffers after `push`, geometric growth (`> 16` items), `NULL`-safety, and double `destroy`.
 - [x] **Bind all 5 SQLite types**: Insert a row containing `NULL`, large `INT64`, `REAL`, `TEXT`, and `BLOB` (with embedded `'\0'`), plus a zero-length `BLOB`, then query back and assert exact types and payloads.
 - [x] **SQL injection neutrality**: Insert `"' OR '1'='1'; DROP TABLE items; --"` as a bound `TEXT` parameter; verify table remains intact, matching `WHERE name = ?` returns 1 exact row, and non-matching query returns 0 rows.

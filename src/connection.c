@@ -28,12 +28,39 @@ csqlite_status csqlite_map_sqlite_err(int sqlite_rc)
     case SQLITE_IOERR:
         return CSQLITE_ERR_IO;
     case SQLITE_BUSY:
+    case SQLITE_AUTH:
         return CSQLITE_ERR_STATE;
     case SQLITE_RANGE:
         return CSQLITE_ERR_RANGE;
     default:
         return CSQLITE_ERR_SQL;
     }
+}
+
+/* SQLite checks every prepared statement, including statements in sqlite3_exec(). */
+static int authorize_transaction(void *ctx, int action, const char *a,
+                                 const char *b, const char *db, const char *trigger)
+{
+    csqlite_conn *conn = ctx;
+    (void)a;
+    (void)b;
+    (void)db;
+    (void)trigger;
+    if (conn->in_tx_callback &&
+        (action == SQLITE_TRANSACTION || action == SQLITE_SAVEPOINT)) {
+        return SQLITE_DENY;
+    }
+    return SQLITE_OK;
+}
+
+csqlite_status csqlite_before_sql(csqlite_conn *conn)
+{
+    sqlite3_free(conn->saved_error);
+    conn->saved_error = NULL;
+    if (conn->in_tx_callback && !csqlite_in_transaction(conn)) {
+        return CSQLITE_ERR_STATE;
+    }
+    return CSQLITE_OK;
 }
 
 csqlite_status csqlite_connect(const char *path)
@@ -116,6 +143,10 @@ csqlite_status csqlite_open(const char *path, csqlite_conn **out_conn)
         goto fail;
     }
 
+    if (sqlite3_set_authorizer(conn->db, authorize_transaction, conn) != SQLITE_OK) {
+        goto fail;
+    }
+
     *out_conn = conn;
     return CSQLITE_OK;
 
@@ -157,6 +188,7 @@ csqlite_status csqlite_close(csqlite_conn *conn)
         g_default_conn = NULL;
     }
 
+    sqlite3_free(conn->saved_error);
     free(conn);
     return CSQLITE_OK;
 }
@@ -167,7 +199,7 @@ const char *csqlite_last_error(const csqlite_conn *conn)
         return "no active connection";
     }
 
-    return sqlite3_errmsg(conn->db);
+    return conn->saved_error != NULL ? conn->saved_error : sqlite3_errmsg(conn->db);
 }
 
 csqlite_status csqlite_exec(csqlite_conn *conn, const char *sql)
@@ -177,6 +209,11 @@ csqlite_status csqlite_exec(csqlite_conn *conn, const char *sql)
 
     if (conn == NULL || conn->db == NULL || sql == NULL || sql[0] == '\0') {
         return CSQLITE_ERR_INVALID_ARG;
+    }
+
+    csqlite_status st = csqlite_before_sql(conn);
+    if (st != CSQLITE_OK) {
+        return st;
     }
 
     rc = sqlite3_exec(conn->db, sql, NULL, NULL, &errmsg);
@@ -221,7 +258,7 @@ csqlite_status csqlite_begin(csqlite_conn *conn)
         return CSQLITE_ERR_INVALID_ARG;
     }
 
-    if (csqlite_in_transaction(conn)) {
+    if (conn->in_tx_callback || csqlite_in_transaction(conn)) {
         return CSQLITE_ERR_STATE;
     }
 
@@ -234,7 +271,7 @@ csqlite_status csqlite_commit(csqlite_conn *conn)
         return CSQLITE_ERR_INVALID_ARG;
     }
 
-    if (!csqlite_in_transaction(conn)) {
+    if (conn->in_tx_callback || !csqlite_in_transaction(conn)) {
         return CSQLITE_ERR_STATE;
     }
 
@@ -247,7 +284,7 @@ csqlite_status csqlite_rollback(csqlite_conn *conn)
         return CSQLITE_ERR_INVALID_ARG;
     }
 
-    if (!csqlite_in_transaction(conn)) {
+    if (conn->in_tx_callback || !csqlite_in_transaction(conn)) {
         return CSQLITE_ERR_STATE;
     }
 
@@ -282,7 +319,12 @@ csqlite_status csqlite_transaction_on(csqlite_conn *conn,
 
     /* Deferred constraints can leave a failed COMMIT active. Preserve the first error. */
     if (st != CSQLITE_OK && csqlite_in_transaction(conn)) {
+        char *message = NULL;
+        if (sqlite3_errcode(conn->db) != SQLITE_OK) {
+            message = sqlite3_mprintf("%s", csqlite_last_error(conn));
+        }
         (void)csqlite_rollback(conn);
+        conn->saved_error = message;
     }
     return st;
 }

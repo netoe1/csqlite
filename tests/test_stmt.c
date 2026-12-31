@@ -1,3 +1,4 @@
+#include <math.h>
 #include <string.h>
 
 #include "stmt.h"
@@ -356,9 +357,20 @@ static void test_stmt_query_callback_early_abort(csqlite_test_state *state)
     TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
 }
 
+
+static void test_reject_nan_parameter(csqlite_test_state *state)
+{
+    csqlite_param_list params;
+    csqlite_param_list_init(&params);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_RANGE, csqlite_param_list_push(&params, csqlite_real(NAN)));
+    TEST_ASSERT_EQ_INT(state, 0, csqlite_param_list_count(&params));
+    csqlite_param_list_destroy(&params);
+}
+
 void register_stmt_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "stmt");
+    TEST_RUN(state, test_reject_nan_parameter);
     TEST_RUN(state, test_value_constructors_and_param_list);
     TEST_RUN(state, test_stmt_bind_all_five_types);
     TEST_RUN(state, test_stmt_sql_injection_is_literal_data);
