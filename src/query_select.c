@@ -834,6 +834,11 @@ const char *csqlite_row_text(const csqlite_row *row, int col)
     return (const char *)sqlite3_column_text(row->stmt, col);
 }
 
+size_t csqlite_row_text_bytes(const csqlite_row *row, int col)
+{
+    return (size_t)sqlite3_column_bytes(row->stmt, col);
+}
+
 const void *csqlite_row_blob(const csqlite_row *row, int col, size_t *out_size)
 {
     int nbytes = 0;

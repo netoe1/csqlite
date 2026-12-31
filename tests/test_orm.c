@@ -664,6 +664,43 @@ static void test_orm_range_bounds_and_error_paths(csqlite_test_state *state)
     TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_disconnect());
 }
 
+static void test_invalid_model_preserves_output(csqlite_test_state *state)
+{
+    csqlite_model invalid = OrmUser_model;
+    OrmUser user = { .id = 42 };
+    bool found = true;
+    csqlite_conn *conn = NULL;
+    invalid.columns = NULL;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG,
+                       csqlite_find_by_id_on(conn, &invalid, 1, &user, &found));
+    TEST_ASSERT(state, !found && user.id == 42);
+    found = true;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG,
+                       csqlite_find_by_id(&invalid, 1, &user, &found));
+    TEST_ASSERT(state, !found && user.id == 42);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
+static void test_unrepresentable_values(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    OrmAllTypes item = {0};
+    bool found = false;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_sync_on(conn, &OrmAllTypes_model));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn,
+        "INSERT INTO all_types(id,big_num,ratio,score,label,digest) VALUES"
+        "(1,0,1,0,'a'||char(0)||'b',X'01'),"
+        "(2,0,1e100,0,'ok',X'01'),(3,0,-1e100,0,'ok',X'01')"));
+    for (int id = 1; id <= 3; ++id) {
+        TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_RANGE,
+                           csqlite_find_by_id_on(conn, &OrmAllTypes_model, id, &item, &found));
+        TEST_ASSERT(state, !found && item.id == 0);
+    }
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
 void register_orm_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "orm");
@@ -673,4 +710,6 @@ void register_orm_tests(csqlite_test_state *state)
     TEST_RUN(state, test_orm_transactions_and_multi_db);
     TEST_RUN(state, test_orm_missing_records_and_constraints);
     TEST_RUN(state, test_orm_range_bounds_and_error_paths);
+    TEST_RUN(state, test_invalid_model_preserves_output);
+    TEST_RUN(state, test_unrepresentable_values);
 }

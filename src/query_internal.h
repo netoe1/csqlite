@@ -9,6 +9,9 @@
 #include "sql_buf.h"
 #include "stmt.h"
 
+/* UTF-8 payload length after a successful csqlite_row_text() on this column. */
+size_t csqlite_row_text_bytes(const csqlite_row *row, int col);
+
 /* Discriminator shared across SELECT, INSERT, UPDATE, and DELETE builders. */
 typedef enum csqlite_query_kind {
     CSQLITE_QUERY_SELECT = 0,

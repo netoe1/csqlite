@@ -11,6 +11,12 @@
 #include "csqlite/schema.h"
 
 /*
+ * Supply storage matching the model's struct_size for each entity.
+ * Invalid models leave find-by-ID entity storage untouched. Row mapping
+ * returns CSQLITE_ERR_RANGE for embedded NUL in TEXT or float overflow.
+ */
+
+/*
  * Inserts `entity` into the table described by `model` using the implicit
  * default connection. For AUTOINCREMENT primary keys, writes the generated
  * rowid back into `entity`'s PK field on CSQLITE_OK.

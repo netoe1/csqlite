@@ -1,5 +1,6 @@
 #include "csqlite/orm.h"
 
+#include <float.h>
 #include <limits.h>
 #include <string.h>
 
@@ -150,6 +151,9 @@ static csqlite_status write_row_to_entity(const csqlite_row *row,
         case CSQLITE_COL_REAL: {
             double v = csqlite_row_real(row, col_idx);
             if (col->size == sizeof(float)) {
+                if (v < -FLT_MAX || v > FLT_MAX) {
+                    return CSQLITE_ERR_RANGE;
+                }
                 float narrowed = (float)v;
                 memcpy(field_ptr, &narrowed, sizeof(narrowed));
             } else if (col->size == sizeof(double)) {
@@ -166,8 +170,8 @@ static csqlite_status write_row_to_entity(const csqlite_row *row,
             if (txt == NULL) {
                 return CSQLITE_ERR_SQL;
             }
-            len = strlen(txt);
-            if (len >= col->size) {
+            len = csqlite_row_text_bytes(row, col_idx);
+            if (len >= col->size || memchr(txt, '\0', len) != NULL) {
                 return CSQLITE_ERR_RANGE;
             }
             memcpy(field_ptr, txt, len + 1U);
@@ -467,12 +471,14 @@ csqlite_status csqlite_find_by_id_on(csqlite_conn *conn,
     if (out_found != NULL) {
         *out_found = false;
     }
-    if (model != NULL && out_entity != NULL && model->struct_size > 0U) {
+    if (csqlite_model_validate(model) != CSQLITE_OK) {
+        return CSQLITE_ERR_INVALID_ARG;
+    }
+    if (out_entity != NULL) {
         memset(out_entity, 0, model->struct_size);
     }
 
-    if (conn == NULL || out_entity == NULL || out_found == NULL ||
-        csqlite_model_validate(model) != CSQLITE_OK) {
+    if (conn == NULL || out_entity == NULL || out_found == NULL) {
         return CSQLITE_ERR_INVALID_ARG;
     }
 
@@ -516,12 +522,14 @@ csqlite_status csqlite_find_by_id(const csqlite_model *model,
     if (out_found != NULL) {
         *out_found = false;
     }
-    if (model != NULL && out_entity != NULL && model->struct_size > 0U) {
+    if (csqlite_model_validate(model) != CSQLITE_OK) {
+        return CSQLITE_ERR_INVALID_ARG;
+    }
+    if (out_entity != NULL) {
         memset(out_entity, 0, model->struct_size);
     }
 
-    if (out_entity == NULL || out_found == NULL ||
-        csqlite_model_validate(model) != CSQLITE_OK) {
+    if (out_entity == NULL || out_found == NULL) {
         return CSQLITE_ERR_INVALID_ARG;
     }
 
