@@ -13,6 +13,7 @@ With Phases 0–5 (`specs/001`–`010`) implemented and verified, developers nee
 - Create a concise, structured usage guide at `docs/USAGE.md` (written in English per `AGENTS.md`).
 - Add a prominent link to `docs/USAGE.md` in `README.md` (near the top and/or in the Usage Examples section).
 - Include a 60-second verification checklist covering `make test`, `make ASAN=1 test`, `make examples`, `make ASAN=1 examples`, and running all 3 example binaries with exact expected outputs.
+- Document SQLite 3.29.0 or newer and single-quoted SQL string literals.
 - Provide external C11 project integration instructions (a one-line `gcc` command and a minimal consumer `Makefile` linking `build/default/libcsqlite.a`, `-I<path>/include`, and `-lsqlite3`).
 - Deliver a progressive 5-minute didactic walkthrough covering:
   - Defining a C struct and declaring a `CSQLITE_MODEL`
@@ -79,4 +80,4 @@ No C11 API symbols are added or modified by this specification.
 - [x] **API & link accuracy**: Every documented function name, macro, enum constant, header path, `Makefile` target, and relative Markdown link matches `include/csqlite/*.h`, `Makefile`, and existing repository files verbatim.
 - [x] **External consumer build & run check**: A standalone C11 program using `#include "csqlite/csqlite.h"` compiles cleanly with the exact `gcc` command documented in `docs/USAGE.md` (`-std=c11 -Wall -Wextra -Werror -Wpedantic`), links against `build/default/libcsqlite.a -lsqlite3`, executes inside `/tmp` with exit code `0`, and leaves zero stray files after cleanup.
 - [x] **60-second verification commands check**: Running `make test`, `make ASAN=1 test`, `make examples`, `make ASAN=1 examples`, and executing all 3 example binaries inside `/tmp` matches the exact expected outputs documented in `docs/USAGE.md` with zero failures and zero sanitizer errors/leaks.
-- [x] **Regression check**: Full test suite (`59 run, 59 passed, 0 failed`) continues to pass under `make test` and `make ASAN=1 test` with zero warnings and zero stray `.db` or temporary files in `git status`.
+- [x] **Regression check**: Full test suite (`66 run, 66 passed, 0 failed`) continues to pass under `make test` and `make ASAN=1 test` with zero warnings and zero stray `.db` or temporary files in `git status`.

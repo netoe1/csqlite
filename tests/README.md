@@ -14,7 +14,7 @@ make test
 make ASAN=1 test
 ```
 
-Both commands compile with `-std=c11 -Wall -Wextra -Werror -Wpedantic`, log each suite/test with `console-logger` (`include/console-logger/`), and exit non-zero on any failure (currently **59 run, 59 passed, 0 failed**).
+Both commands compile with `-std=c11 -Wall -Wextra -Werror -Wpedantic`, log each suite/test with `console-logger` (`include/console-logger/`), and exit non-zero on any failure (currently **66 run, 66 passed, 0 failed**).
 
 ## Test Files
 

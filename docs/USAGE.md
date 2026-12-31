@@ -6,7 +6,7 @@ A fast, practical guide to verify that `csqlite` works properly, link it into yo
 
 ## 1. Verify Everything Works (60 Seconds)
 
-Prerequisites: `gcc` or `clang` (C11), GNU `make`, and `libsqlite3-dev` (`sudo apt install libsqlite3-dev` on Debian/Ubuntu).
+Prerequisites: `gcc` or `clang` (C11), GNU `make`, and SQLite 3.29.0 or newer with `libsqlite3-dev` (`sudo apt install libsqlite3-dev` on Debian/Ubuntu).
 
 From the repository root, run the full regression suite and build all examples in both default and AddressSanitizer/UndefinedBehaviorSanitizer modes:
 
@@ -20,8 +20,8 @@ make ASAN=1 examples
 Expected test summary (for both `make test` and `make ASAN=1 test`):
 
 ```text
-SUCCESS [./build/default/test_runner] summary: 59 run, 59 passed, 0 failed
-SUCCESS [./build/asan/test_runner] summary: 59 run, 59 passed, 0 failed
+SUCCESS [./build/default/test_runner] summary: 66 run, 66 passed, 0 failed
+SUCCESS [./build/asan/test_runner] summary: 66 run, 66 passed, 0 failed
 ```
 
 Run the compiled examples inside a temporary directory so generated `.db` files do not stay in the repository (`01_quickstart_orm` creates `app.db`, `03_transactions_and_multi_db` creates `ledger.db` and `analytics.db`, and `02_query_builder` runs in `":memory:"`):
@@ -216,6 +216,8 @@ csqlite_query_free(jq);
 
 ### Step 5 — Automatic Transactions & Multiple Databases
 
+Callbacks borrow the connection. Closing it inside the callback returns `CSQLITE_ERR_STATE`. If commit fails, the helper attempts rollback while the transaction remains active and returns the commit error.
+
 Wrap multi-step writes in `csqlite_transaction()`: returning `CSQLITE_OK` commits automatically; returning any error rolls back all changes cleanly.
 
 ```c
@@ -279,6 +281,8 @@ Complete runnable programs:
 
 ### Common Pitfalls
 - **NUL-terminated `TEXT` fields**: every `char[N]` field passed to `csqlite_create*` or `csqlite_update*` must contain a `'\0'` within `N` bytes (or return `CSQLITE_ERR_INVALID_ARG`). Always zero-initialize structs (`= {0}`).
+- Use single quotes for SQL string literals in `csqlite_exec()`. Double quotes are reserved for identifiers.
+- Model fields and null indicators must occupy disjoint byte ranges. Provide at least `model->struct_size` bytes per entity.
 - **Buffer sizing on read**: if a SQLite `TEXT` string has `len >= sizeof(field)` or a `BLOB` exceeds `sizeof(field)`, reading fails with `CSQLITE_ERR_RANGE`.
 - **Missing row semantics**: `csqlite_find_by_id*` returns `CSQLITE_OK` with `*out_found == false` when absent; `csqlite_update*` and `csqlite_delete_by_id*` return `CSQLITE_ERR_NOT_FOUND` when 0 rows match.
 - **Nullability**: for `CSQLITE_NULLABLE(Struct, field, is_null_field, col_type, col_flags)`, set `is_null_field = true` to store SQL `NULL` and check `is_null_field` after reads (do not combine with `CSQLITE_PRIMARY_KEY` or `CSQLITE_NOT_NULL`).
@@ -300,6 +304,6 @@ Always inspect `csqlite_status_str(st)` together with `csqlite_error()` (default
 | `CSQLITE_ERR_CONSTRAINT` | `UNIQUE`, `NOT NULL`, `FOREIGN KEY`, or `CHECK` violation (foreign keys are enabled by default). Check duplicate keys or missing parent rows. |
 | `CSQLITE_ERR_NOT_FOUND` | `csqlite_update*` or `csqlite_delete_by_id*` matched `0` rows. Verify the target primary key exists. |
 | `CSQLITE_ERR_STATE` | Calling default-connection APIs while disconnected, closing with unfinalized statements, nested transactions, unfiltered `UPDATE`/`DELETE` without `csqlite_query_allow_unfiltered()`, or passing a raw `csqlite_query_select()` / column-mismatched query to `csqlite_fetch_all*`. |
-| `CSQLITE_ERR_RANGE` | `id` or SQLite `INT` overflows `int32_t`, `TEXT` length `>= col->size`, `BLOB` length `> col->size`, or negative `LIMIT`/`OFFSET`. Widen struct buffers/fields or validate bounds. |
+| `CSQLITE_ERR_RANGE` | `id` or SQLite `INT` overflows `int32_t`, float overflow, embedded NUL in `TEXT`, `TEXT` length `>= col->size`, `BLOB` length `> col->size`, or negative `LIMIT`/`OFFSET`. Widen struct buffers/fields or validate bounds. |
 | `CSQLITE_ERR_IO` | Underlying filesystem or SQLite I/O error. Inspect `csqlite_error()` / `csqlite_last_error(conn)` and disk state. |
 | `CSQLITE_ERR_INTERNAL` | Unexpected internal library failure. Inspect `csqlite_error()` / `csqlite_last_error(conn)` and report with a minimal reproducer. |
