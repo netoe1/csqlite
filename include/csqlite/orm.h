@@ -13,7 +13,9 @@
 /*
  * Supply storage matching the model's struct_size for each entity.
  * Invalid models leave find-by-ID entity storage untouched. Row mapping
- * returns CSQLITE_ERR_RANGE for embedded NUL in TEXT or float overflow, and
+ * returns CSQLITE_ERR_RANGE for embedded NUL in TEXT or float overflow.
+ * CSQLITE_ERR_RANGE also applies if a primary key would be rounded to float
+ * or padded with zero bytes in a fixed BLOB field. Row mapping returns
  * CSQLITE_ERR_SQL for incompatible SQLite storage classes. NaN writes return
  * CSQLITE_ERR_RANGE.
  */

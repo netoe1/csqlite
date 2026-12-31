@@ -786,9 +786,109 @@ static void test_non_integer_pk_rejects_null(csqlite_test_state *state)
     TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
 }
 
+typedef struct { unsigned char k[2]; int64_t marker; } BlobRow;
+typedef struct { float k; int64_t marker; } FloatRow;
+typedef struct { double k; int64_t marker; } DoubleRow;
+
+CSQLITE_MODEL(BlobRow, "records",
+    CSQLITE_BLOB(BlobRow, k, CSQLITE_PRIMARY_KEY),
+    CSQLITE_INT(BlobRow, marker, CSQLITE_NOT_NULL));
+CSQLITE_MODEL(FloatRow, "records",
+    CSQLITE_REAL(FloatRow, k, CSQLITE_PRIMARY_KEY),
+    CSQLITE_INT(FloatRow, marker, CSQLITE_NOT_NULL));
+CSQLITE_MODEL(DoubleRow, "records",
+    CSQLITE_REAL(DoubleRow, k, CSQLITE_PRIMARY_KEY),
+    CSQLITE_INT(DoubleRow, marker, CSQLITE_NOT_NULL));
+
+/* A mapped key must still identify exactly the row selected by marker. */
+static void check_key_roundtrip(csqlite_test_state *state, const csqlite_model *model,
+                                void *row, int64_t *marker, const char *seed, bool exact)
+{
+    csqlite_conn *conn = NULL;
+    csqlite_query *q = NULL;
+    size_t count = 1;
+    int64_t remaining = -1;
+    int64_t untouched = -1;
+
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_sync_on(conn, model));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn, seed));
+    q = csqlite_from(model);
+    TEST_ASSERT(state, q != NULL);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_where_eq(q, "marker", csqlite_int(10)));
+    csqlite_status st = csqlite_fetch_all_on(conn, q, row, 1, &count);
+    if (exact && st == CSQLITE_OK && count == 1 && *marker == 10) {
+        *marker = 30;
+        TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_update_on(conn, model, row));
+        TEST_ASSERT_EQ_INT(state, 1, csqlite_changes(conn));
+        TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_count_on(conn, q, &remaining));
+        csqlite_query_free(q);
+        q = csqlite_from(model);
+        TEST_ASSERT(state, q != NULL);
+        TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_where_eq(q, "marker", csqlite_int(20)));
+        TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_count_on(conn, q, &untouched));
+    }
+    csqlite_query_free(q);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+    TEST_ASSERT_EQ_INT(state, exact ? CSQLITE_OK : CSQLITE_ERR_RANGE, st);
+    TEST_ASSERT_EQ_INT(state, exact ? 1 : 0, count);
+    if (exact) {
+        TEST_ASSERT_EQ_INT(state, 0, remaining);
+        TEST_ASSERT_EQ_INT(state, 1, untouched);
+    }
+}
+
+static void test_key_full_blob(csqlite_test_state *state)
+{
+    BlobRow row = {0};
+    check_key_roundtrip(state, &BlobRow_model, &row, &row.marker,
+                        "INSERT INTO records VALUES(X'0102',10),(X'0100',20)", true);
+}
+
+static void test_key_short_blob(csqlite_test_state *state)
+{
+    BlobRow row = {0};
+    check_key_roundtrip(state, &BlobRow_model, &row, &row.marker,
+                        "INSERT INTO records VALUES(X'01',10),(X'0100',20)", false);
+}
+
+static void test_key_empty_blob(csqlite_test_state *state)
+{
+    BlobRow row = {0};
+    check_key_roundtrip(state, &BlobRow_model, &row, &row.marker,
+                        "INSERT INTO records VALUES(X'',10),(X'0000',20)", false);
+}
+
+static void test_key_exact_float(csqlite_test_state *state)
+{
+    FloatRow row = {0};
+    check_key_roundtrip(state, &FloatRow_model, &row, &row.marker,
+                        "INSERT INTO records VALUES(1.5,10),(1.0,20)", true);
+}
+
+static void test_key_rounded_float(csqlite_test_state *state)
+{
+    FloatRow row = {0};
+    check_key_roundtrip(state, &FloatRow_model, &row, &row.marker,
+                        "INSERT INTO records VALUES(1.00000001,10),(1.0,20)", false);
+}
+
+static void test_key_double(csqlite_test_state *state)
+{
+    DoubleRow row = {0};
+    check_key_roundtrip(state, &DoubleRow_model, &row, &row.marker,
+                        "INSERT INTO records VALUES(1.00000001,10),(1.0,20)", true);
+}
+
 void register_orm_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "orm");
+    TEST_RUN(state, test_key_full_blob);
+    TEST_RUN(state, test_key_short_blob);
+    TEST_RUN(state, test_key_empty_blob);
+    TEST_RUN(state, test_key_exact_float);
+    TEST_RUN(state, test_key_rounded_float);
+    TEST_RUN(state, test_key_double);
     TEST_RUN(state, test_ignored_insert_preserves_id);
     TEST_RUN(state, test_fetch_stops_at_capacity);
     TEST_RUN(state, test_strict_storage_classes);

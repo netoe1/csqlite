@@ -163,6 +163,9 @@ static csqlite_status write_row_to_entity(const csqlite_row *row,
                     return CSQLITE_ERR_RANGE;
                 }
                 float narrowed = (float)v;
+                if ((col->flags & CSQLITE_COL_PRIMARY_KEY) != 0U && (double)narrowed != v) {
+                    return CSQLITE_ERR_RANGE;
+                }
                 memcpy(field_ptr, &narrowed, sizeof(narrowed));
             } else if (col->size == sizeof(double)) {
                 memcpy(field_ptr, &v, sizeof(v));
@@ -192,7 +195,8 @@ static csqlite_status write_row_to_entity(const csqlite_row *row,
             if (blob_data == NULL) {
                 return CSQLITE_ERR_SQL;
             }
-            if (blob_len > col->size) {
+            if (blob_len > col->size ||
+                ((col->flags & CSQLITE_COL_PRIMARY_KEY) != 0U && blob_len != col->size)) {
                 return CSQLITE_ERR_RANGE;
             }
             if (blob_len > 0U) {

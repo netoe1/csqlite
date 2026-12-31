@@ -139,9 +139,9 @@ csqlite_status csqlite_fetch_all_on(csqlite_conn *conn,
     - Require the SQLite storage class to match the model type (INTEGER, FLOAT, TEXT, BLOB respectively); return `CSQLITE_ERR_SQL` before coercion if incompatible.
     - If `col->null_offset != CSQLITE_NO_OFFSET`, write `is_null = false`.
     - `CSQLITE_COL_INT`: read `int64_t v = csqlite_row_int(row, col_idx)`. If `col->size == sizeof(int32_t)`, verify `INT32_MIN <= v && v <= INT32_MAX` (else return `CSQLITE_ERR_RANGE`), convert to `int32_t`, and write via `memcpy`. Otherwise write `int64_t` via `memcpy`.
-    - `CSQLITE_COL_REAL`: read `double v = csqlite_row_real(row, col_idx)`. Reject values outside [-FLT_MAX, FLT_MAX] with `CSQLITE_ERR_RANGE` before narrowing to float. Write `float` (narrowed cast) or `double` via `memcpy` according to `col->size`.
+    - `CSQLITE_COL_REAL`: read `double v = csqlite_row_real(row, col_idx)`. Reject values outside [-FLT_MAX, FLT_MAX] with `CSQLITE_ERR_RANGE` before narrowing to float. For a primary key, also return `CSQLITE_ERR_RANGE` if `(double)(float)v != v`. Write `float` (narrowed cast) or `double` via `memcpy` according to `col->size`.
     - `CSQLITE_COL_TEXT`: read `const char *txt = csqlite_row_text(row, col_idx)`. Use the SQLite UTF-8 byte length; if the payload contains a NUL byte or `len >= col->size`, return `CSQLITE_ERR_RANGE`. Copy `len + 1` bytes (including NUL terminator) via `memcpy`.
-    - `CSQLITE_COL_BLOB`: read `const void *data = csqlite_row_blob(row, col_idx, &blob_len)`. If `blob_len > col->size`, return `CSQLITE_ERR_RANGE`. If `blob_len > 0U`, copy `blob_len` bytes via `memcpy` (remaining trailing bytes remain zeroed).
+    - `CSQLITE_COL_BLOB`: read `const void *data = csqlite_row_blob(row, col_idx, &blob_len)`. If `blob_len > col->size` or a primary key has `blob_len != col->size`, return `CSQLITE_ERR_RANGE`. If `blob_len > 0U`, copy `blob_len` bytes via `memcpy` (remaining trailing bytes remain zeroed).
 - **`csqlite_create_on(conn, model, entity)` & `csqlite_create(model, entity)`**:
   - Build a parameterized `INSERT` via `csqlite_query_insert(model->table_name)`.
   - If the PK column has `CSQLITE_COL_AUTOINCREMENT`:
@@ -209,11 +209,12 @@ csqlite_status csqlite_fetch_all_on(csqlite_conn *conn,
 | No active default connection, raw `csqlite_query_select` or write query in `csqlite_fetch_all*`, or row column count mismatch vs `model->column_count` | `CSQLITE_ERR_STATE` | `*out_count = 0`; temp query freed |
 | `create*`, `update*` or `delete_by_id*` affects `0` rows | `CSQLITE_ERR_NOT_FOUND` | Temp query freed |
 | `UNIQUE`, `NOT NULL`, `FOREIGN KEY`, or `CHECK` violation | `CSQLITE_ERR_CONSTRAINT` | Temp query freed; `entity` PK unchanged on `create*` |
-| `id` or SQL `INT` overflows `int32_t`, float overflow, NaN parameter, embedded NUL, `TEXT` length `>= col->size`, or `BLOB` length `> col->size` | `CSQLITE_ERR_RANGE` | `*out_count = 0`; temp query freed |
+| `id` or SQL `INT` overflows `int32_t`, float overflow, lossy float primary key, short BLOB primary key, NaN parameter, embedded NUL, `TEXT` length `>= col->size`, or `BLOB` length `> col->size` | `CSQLITE_ERR_RANGE` | `*out_count = 0`; temp query freed |
 | Heap allocation failure creating internal query or preparing statement | `CSQLITE_ERR_NOMEM` | `*out_count = 0`; all partial allocations freed |
 | Unexpected `NULL` in a `PRIMARY KEY` / `NOT NULL` column, incompatible SQLite storage class, or other SQLite error | `CSQLITE_ERR_SQL` | `*out_count = 0`; temp query freed |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] Reject short and empty BLOB keys and rounded float keys with RANGE and zero count. Full BLOB, exact float and double keys update only the selected row.
 - [x] Ignored INSERT leaves entity unchanged; capped fetch never steps another row; reject mismatched storage classes and NaN.
 - [x] Reject embedded NUL and both signs of float overflow. Both find-by-ID variants preserve output storage for invalid models.
 - [x] **Full CRUD lifecycle via umbrella header**: Using `#include "csqlite/csqlite.h"` on the default connection (`csqlite_connect(":memory:")` + `csqlite_sync`), verify `csqlite_create` populates generated `id`, `csqlite_find_by_id` reads back the exact struct, `csqlite_update` persists changes, `csqlite_find_all` returns rows ordered by PK ascending, and `csqlite_delete_by_id` removes the row.
