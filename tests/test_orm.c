@@ -1,3 +1,4 @@
+#include <math.h>
 #include <limits.h>
 #include <stdint.h>
 #include <string.h>
@@ -701,9 +702,98 @@ static void test_unrepresentable_values(csqlite_test_state *state)
     TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
 }
 
+
+static void test_ignored_insert_preserves_id(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    OrmSolo a = {0}, b = {.id = 99};
+    OrmTextPk text = {.code = "ignored", .qty = 1};
+
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_sync_on(conn, &OrmSolo_model));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_create_on(conn, &OrmSolo_model, &a));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn,
+        "CREATE TRIGGER ignore_insert BEFORE INSERT ON solos BEGIN SELECT RAISE(IGNORE); END"));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_NOT_FOUND, csqlite_create_on(conn, &OrmSolo_model, &b));
+    TEST_ASSERT_EQ_INT(state, 99, b.id);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_sync_on(conn, &OrmTextPk_model));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn,
+        "CREATE TRIGGER ignore_text BEFORE INSERT ON text_pks BEGIN SELECT RAISE(IGNORE); END"));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_NOT_FOUND, csqlite_create_on(conn, &OrmTextPk_model, &text));
+    TEST_ASSERT_EQ_STR(state, "ignored", text.code);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
+static void test_fetch_stops_at_capacity(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    OrmSolo row = {0};
+    size_t count = 0;
+    csqlite_query *q = NULL;
+
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn,
+        "CREATE VIEW solos AS SELECT 1 AS id UNION ALL SELECT abs(-9223372036854775808)"));
+    q = csqlite_from(&OrmSolo_model);
+    TEST_ASSERT(state, q != NULL);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_fetch_all_on(conn, q, &row, 1, &count));
+    TEST_ASSERT_EQ_INT(state, 1, count);
+    TEST_ASSERT_EQ_INT(state, 1, row.id);
+    csqlite_query_free(q);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
+static void test_strict_storage_classes(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    OrmAllTypes item = {0};
+    bool found = false;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_sync_on(conn, &OrmAllTypes_model));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn,
+        "INSERT INTO all_types(id,big_num,ratio,score,label,digest) VALUES"
+        "(1,'abc',1,0,'ok',X'01'),(2,3.75,1,0,'ok',X'01'),"
+        "(3,1,'abc',0,'ok',X'01'),(4,1,1,0,X'01',X'01'),(5,1,1,0,'ok','abc')"));
+    for (int id = 1; id <= 5; ++id) {
+        TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_SQL,
+                           csqlite_find_by_id_on(conn, &OrmAllTypes_model, id, &item, &found));
+        TEST_ASSERT(state, !found);
+        TEST_ASSERT_EQ_INT(state, 0, item.id);
+    }
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
+static void test_reject_nan_entity(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    OrmAllTypes item = {.id = 6, .ratio = NAN};
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_sync_on(conn, &OrmAllTypes_model));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_RANGE, csqlite_create_on(conn, &OrmAllTypes_model, &item));
+    item.ratio = 1.0f;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_create_on(conn, &OrmAllTypes_model, &item));
+    item.score = NAN;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_RANGE, csqlite_update_on(conn, &OrmAllTypes_model, &item));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
+static void test_non_integer_pk_rejects_null(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_sync_on(conn, &OrmTextPk_model));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_CONSTRAINT, csqlite_exec(conn, "INSERT INTO text_pks(code,qty) VALUES(NULL,1)"));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
 void register_orm_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "orm");
+    TEST_RUN(state, test_ignored_insert_preserves_id);
+    TEST_RUN(state, test_fetch_stops_at_capacity);
+    TEST_RUN(state, test_strict_storage_classes);
+    TEST_RUN(state, test_reject_nan_entity);
+    TEST_RUN(state, test_non_integer_pk_rejects_null);
     TEST_RUN(state, test_orm_crud_lifecycle_default_conn);
     TEST_RUN(state, test_orm_types_manual_pk_and_nullable);
     TEST_RUN(state, test_orm_from_query_builder_and_joins);

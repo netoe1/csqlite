@@ -13,13 +13,16 @@
 /*
  * Supply storage matching the model's struct_size for each entity.
  * Invalid models leave find-by-ID entity storage untouched. Row mapping
- * returns CSQLITE_ERR_RANGE for embedded NUL in TEXT or float overflow.
+ * returns CSQLITE_ERR_RANGE for embedded NUL in TEXT or float overflow, and
+ * CSQLITE_ERR_SQL for incompatible SQLite storage classes. NaN writes return
+ * CSQLITE_ERR_RANGE.
  */
 
 /*
  * Inserts `entity` into the table described by `model` using the implicit
  * default connection. For AUTOINCREMENT primary keys, writes the generated
- * rowid back into `entity`'s PK field on CSQLITE_OK.
+ * rowid back into `entity`'s PK field on CSQLITE_OK. Returns
+ * CSQLITE_ERR_NOT_FOUND if no row was inserted, leaving the entity unchanged.
  * Returns CSQLITE_ERR_STATE if no default connection is active.
  */
 csqlite_status csqlite_create(const csqlite_model *model, void *entity);
@@ -27,7 +30,8 @@ csqlite_status csqlite_create(const csqlite_model *model, void *entity);
 /*
  * Inserts `entity` into the table described by `model` using explicit
  * connection `conn`. For AUTOINCREMENT primary keys, writes the generated
- * rowid back into `entity`'s PK field on CSQLITE_OK.
+ * rowid back into `entity`'s PK field on CSQLITE_OK. Returns
+ * CSQLITE_ERR_NOT_FOUND if no row was inserted, leaving the entity unchanged.
  */
 csqlite_status csqlite_create_on(csqlite_conn *conn,
                                  const csqlite_model *model,

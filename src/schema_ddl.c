@@ -30,7 +30,7 @@ static csqlite_status append_column_ddl(csqlite_sql_buf *ddl,
     if (st == CSQLITE_OK && (col->flags & CSQLITE_COL_AUTOINCREMENT) != 0U) {
         st = csqlite_sql_buf_append(ddl, " AUTOINCREMENT");
     }
-    if (st == CSQLITE_OK && (col->flags & CSQLITE_COL_NOT_NULL) != 0U) {
+    if (st == CSQLITE_OK && (col->flags & (CSQLITE_COL_NOT_NULL | CSQLITE_COL_PRIMARY_KEY)) != 0U) {
         st = csqlite_sql_buf_append(ddl, " NOT NULL");
     }
     if (st == CSQLITE_OK && (col->flags & CSQLITE_COL_UNIQUE) != 0U) {

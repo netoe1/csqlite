@@ -12,7 +12,7 @@ typedef enum csqlite_status {
     CSQLITE_ERR_OPEN,        /* Failed to open or initialize SQLite database */
     CSQLITE_ERR_SQL,         /* General SQL syntax or execution error */
     CSQLITE_ERR_CONSTRAINT,  /* UNIQUE, NOT NULL, FOREIGN KEY, or CHECK violation */
-    CSQLITE_ERR_NOT_FOUND,   /* Requested row or record does not exist */
+    CSQLITE_ERR_NOT_FOUND,   /* Requested row absent or no row inserted */
     CSQLITE_ERR_STATE,       /* Operation invalid in current connection/object state */
     CSQLITE_ERR_RANGE,       /* Numeric/index value out of valid range */
     CSQLITE_ERR_IO,          /* Underlying filesystem or SQLite I/O error */

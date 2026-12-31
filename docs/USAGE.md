@@ -216,7 +216,7 @@ csqlite_query_free(jq);
 
 ### Step 5 — Automatic Transactions & Multiple Databases
 
-Callbacks borrow the connection. Closing it inside the callback returns `CSQLITE_ERR_STATE`. If commit fails, the helper attempts rollback while the transaction remains active and returns the commit error.
+Callbacks borrow the connection. Closing it or issuing transaction-control APIs or SQL inside the callback returns `CSQLITE_ERR_STATE`. Further SQL after an automatic rollback is rejected. If commit fails, the helper attempts rollback while the transaction remains active and preserves the commit status and error message when allocation permits.
 
 Wrap multi-step writes in `csqlite_transaction()`: returning `CSQLITE_OK` commits automatically; returning any error rolls back all changes cleanly.
 
@@ -283,8 +283,9 @@ Complete runnable programs:
 - **NUL-terminated `TEXT` fields**: every `char[N]` field passed to `csqlite_create*` or `csqlite_update*` must contain a `'\0'` within `N` bytes (or return `CSQLITE_ERR_INVALID_ARG`). Always zero-initialize structs (`= {0}`).
 - Use single quotes for SQL string literals in `csqlite_exec()`. Double quotes are reserved for identifiers.
 - Model fields and null indicators must occupy disjoint byte ranges. Provide at least `model->struct_size` bytes per entity.
+- **Strict model mapping and assignments**: the SQLite storage class must match the model type on read. NaN parameters fail with `CSQLITE_ERR_RANGE`; duplicate assignments fail with `CSQLITE_ERR_INVALID_ARG`. Invalid execution arguments do not poison a healthy builder. Generated primary keys include `NOT NULL`.
 - **Buffer sizing on read**: if a SQLite `TEXT` string has `len >= sizeof(field)` or a `BLOB` exceeds `sizeof(field)`, reading fails with `CSQLITE_ERR_RANGE`.
-- **Missing row semantics**: `csqlite_find_by_id*` returns `CSQLITE_OK` with `*out_found == false` when absent; `csqlite_update*` and `csqlite_delete_by_id*` return `CSQLITE_ERR_NOT_FOUND` when 0 rows match.
+- **Missing row semantics**: `csqlite_find_by_id*` returns `CSQLITE_OK` with `*out_found == false` when absent; `csqlite_create*`, `csqlite_update*` and `csqlite_delete_by_id*` return `CSQLITE_ERR_NOT_FOUND` when no row is affected.
 - **Nullability**: for `CSQLITE_NULLABLE(Struct, field, is_null_field, col_type, col_flags)`, set `is_null_field = true` to store SQL `NULL` and check `is_null_field` after reads (do not combine with `CSQLITE_PRIMARY_KEY` or `CSQLITE_NOT_NULL`).
 - **Unfiltered write guard**: raw `UPDATE`/`DELETE` builders reject execution without a `WHERE` clause (`CSQLITE_ERR_STATE`) unless you explicitly call `csqlite_query_allow_unfiltered(q)`.
 
@@ -300,10 +301,10 @@ Always inspect `csqlite_status_str(st)` together with `csqlite_error()` (default
 | `CSQLITE_ERR_INVALID_ARG` | `NULL` required pointer, invalid model descriptor, invalid SQL identifier, unterminated `TEXT` buffer, `update*` with `< 2` columns, or non-`INT` PK passed to `*_by_id*`. Check arguments and model definition. |
 | `CSQLITE_ERR_NOMEM` | Heap allocation failed. Free unused builders/handles and handle gracefully. |
 | `CSQLITE_ERR_OPEN` | Failed to open database path (e.g., missing parent directory or permissions). Check filesystem path. |
-| `CSQLITE_ERR_SQL` | SQL syntax/execution error or unexpected `NULL` in a `PRIMARY KEY` / `NOT NULL` column. Inspect `csqlite_error()` / `csqlite_last_error(conn)`. |
+| `CSQLITE_ERR_SQL` | SQL syntax/execution error, incompatible model storage class, or unexpected `NULL` in a `PRIMARY KEY` / `NOT NULL` column. Inspect `csqlite_error()` / `csqlite_last_error(conn)`. |
 | `CSQLITE_ERR_CONSTRAINT` | `UNIQUE`, `NOT NULL`, `FOREIGN KEY`, or `CHECK` violation (foreign keys are enabled by default). Check duplicate keys or missing parent rows. |
-| `CSQLITE_ERR_NOT_FOUND` | `csqlite_update*` or `csqlite_delete_by_id*` matched `0` rows. Verify the target primary key exists. |
+| `CSQLITE_ERR_NOT_FOUND` | `csqlite_create*`, `csqlite_update*` or `csqlite_delete_by_id*` affected `0` rows. Verify the target primary key exists. |
 | `CSQLITE_ERR_STATE` | Calling default-connection APIs while disconnected, closing with unfinalized statements, nested transactions, unfiltered `UPDATE`/`DELETE` without `csqlite_query_allow_unfiltered()`, or passing a raw `csqlite_query_select()` / column-mismatched query to `csqlite_fetch_all*`. |
-| `CSQLITE_ERR_RANGE` | `id` or SQLite `INT` overflows `int32_t`, float overflow, embedded NUL in `TEXT`, `TEXT` length `>= col->size`, `BLOB` length `> col->size`, or negative `LIMIT`/`OFFSET`. Widen struct buffers/fields or validate bounds. |
+| `CSQLITE_ERR_RANGE` | `id` or SQLite `INT` overflows `int32_t`, float overflow, NaN parameter, embedded NUL in `TEXT`, `TEXT` length `>= col->size`, `BLOB` length `> col->size`, or negative `LIMIT`/`OFFSET`. Widen struct buffers/fields or validate bounds. |
 | `CSQLITE_ERR_IO` | Underlying filesystem or SQLite I/O error. Inspect `csqlite_error()` / `csqlite_last_error(conn)` and disk state. |
 | `CSQLITE_ERR_INTERNAL` | Unexpected internal library failure. Inspect `csqlite_error()` / `csqlite_last_error(conn)` and report with a minimal reproducer. |

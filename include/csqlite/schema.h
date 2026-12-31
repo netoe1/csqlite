@@ -146,7 +146,7 @@ const char *csqlite_col_type_sql(csqlite_col_type type);
 
 /*
  * Formats the exact `CREATE TABLE IF NOT EXISTS ...` DDL for `model` into
- * caller-owned `buf` (NUL-terminated).
+ * caller-owned `buf` (NUL-terminated). All primary keys include NOT NULL.
  * Returns CSQLITE_ERR_INVALID_ARG if `model` is invalid or `buf == NULL`/`buf_size == 0`.
  * Returns CSQLITE_ERR_RANGE if `buf_size` is too small (setting `buf[0] = '\0'`).
  */

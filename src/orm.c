@@ -130,6 +130,14 @@ static csqlite_status write_row_to_entity(const csqlite_row *row,
             memcpy(base + col->null_offset, &is_null, sizeof(is_null));
         }
 
+        int storage = csqlite_row_storage_class(row, col_idx);
+        if ((col->type == CSQLITE_COL_INT && storage != SQLITE_INTEGER) ||
+            (col->type == CSQLITE_COL_REAL && storage != SQLITE_FLOAT) ||
+            (col->type == CSQLITE_COL_TEXT && storage != SQLITE_TEXT) ||
+            (col->type == CSQLITE_COL_BLOB && storage != SQLITE_BLOB)) {
+            return CSQLITE_ERR_SQL;
+        }
+
         switch (col->type) {
         case CSQLITE_COL_INT: {
             int64_t v = csqlite_row_int(row, col_idx);
@@ -207,16 +215,6 @@ static csqlite_status orm_fetch_row_cb(const csqlite_row *row, void *raw_ctx)
     unsigned char *slot = NULL;
     csqlite_status st = CSQLITE_OK;
 
-    /*
-     * Use CSQLITE_ERR_RANGE strictly as an internal early-stop sentinel when
-     * the caller's array is already full; csqlite_fetch_all_on() checks
-     * ctx->capped and converts this back to CSQLITE_OK.
-     */
-    if (ctx->count >= ctx->max_items) {
-        ctx->capped = true;
-        return CSQLITE_ERR_RANGE;
-    }
-
     slot = ctx->out_bytes + (ctx->count * ctx->model->struct_size);
     st = write_row_to_entity(row, ctx->model, slot);
     if (st != CSQLITE_OK) {
@@ -224,6 +222,11 @@ static csqlite_status orm_fetch_row_cb(const csqlite_row *row, void *raw_ctx)
     }
 
     ctx->count++;
+    /* Stop before SQLite steps another row once the caller's array is full. */
+    if (ctx->count == ctx->max_items) {
+        ctx->capped = true;
+        return CSQLITE_ERR_RANGE;
+    }
     return CSQLITE_OK;
 }
 
@@ -431,6 +434,9 @@ csqlite_status csqlite_create_on(csqlite_conn *conn,
     }
 
     st = csqlite_query_exec_on(conn, q);
+    if (st == CSQLITE_OK && csqlite_changes(conn) == 0) {
+        st = CSQLITE_ERR_NOT_FOUND;
+    }
     if (st == CSQLITE_OK && auto_pk) {
         int64_t new_id = csqlite_last_insert_rowid(conn);
         memcpy((unsigned char *)entity + pk->offset, &new_id, sizeof(new_id));

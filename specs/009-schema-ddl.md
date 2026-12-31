@@ -14,7 +14,7 @@ With declarative `csqlite_model` descriptors in place, developers should never w
 - Column constraints (`PRIMARY KEY`, `AUTOINCREMENT`, `NOT NULL`, `UNIQUE`) and inline `REFERENCES "<fk_table>"("<fk_column>")` foreign key clauses.
 
 ### Out of Scope (Non-Goals)
-- Schema diffing / `ALTER TABLE` column migrations on pre-existing tables.
+- Schema diffing / `ALTER TABLE` column migrations on pre-existing tables. Existing tables are not retroactively given the new primary-key constraint.
 - Multi-column `UNIQUE` constraints or standalone `CREATE INDEX` statements.
 - `ON DELETE` / `ON UPDATE` foreign-key actions (may be added in a future spec).
 
@@ -43,6 +43,7 @@ csqlite_status csqlite_drop_table_on(csqlite_conn *conn,
   - `CREATE TABLE IF NOT EXISTS "<table>" (<col_0>, <col_1>, ...)`
   - Each column `<col_i>` is formatted in order as:
     `"<name>" <TYPE>[ PRIMARY KEY][ AUTOINCREMENT][ NOT NULL][ UNIQUE][ REFERENCES "<fk_table>"("<fk_column>")]`
+  - Every primary key emits `NOT NULL` even when the flag is omitted; integer rowid allocation still accepts NULL on INSERT.
   - All identifiers (`table`, `name`, `fk_table`, `fk_column`) are validated and double-quoted using `csqlite_sql_buf_append_ident()`.
 - **`csqlite_schema_create_sql(model, buf, buf_size)`**:
   - Initializes `buf[0] = '\0'` whenever `buf != NULL && buf_size > 0`.
@@ -70,6 +71,7 @@ csqlite_status csqlite_drop_table_on(csqlite_conn *conn,
 | SQLite error executing DDL (e.g., dropping parent referenced by FK rows) | Mapped `csqlite_status` | Internal buffers freed; statement finalized |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] Non-integer primary keys reject NULL; integer auto-IDs continue to work.
 - [x] **DDL SQL generation**: Verify exact `CREATE TABLE IF NOT EXISTS ...` output for `User` (PK+AUTOINCREMENT, `NOT NULL`, `UNIQUE`, `INT`, `REAL`, nullable `TEXT`) and `Post` (`REFERENCES "users"("id")`), plus `CSQLITE_ERR_RANGE` when buffer is too small and `CSQLITE_ERR_INVALID_ARG` for `NULL`/zero buffer or invalid model.
 - [x] **Idempotent sync & constraint enforcement**: Call `csqlite_sync_on()` twice on `:memory:` and verify `NOT NULL`, `UNIQUE`, and `FOREIGN KEY` constraints are enforced by SQLite via `csqlite_query_insert` + `csqlite_query_exec_on`.
 - [x] **Drop table & re-sync**: Sync a table, insert a row, drop via `csqlite_drop_table_on()`, verify dropping again returns `CSQLITE_OK`, verify querying the dropped table fails (`CSQLITE_ERR_SQL`), and verify re-syncing recreates a clean empty table.

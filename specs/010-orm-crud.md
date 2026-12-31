@@ -136,6 +136,7 @@ csqlite_status csqlite_fetch_all_on(csqlite_conn *conn,
     - Else if `(col->flags & (CSQLITE_COL_NOT_NULL | CSQLITE_COL_PRIMARY_KEY)) == 0U`, leave the field zeroed.
     - Else return `CSQLITE_ERR_SQL`.
   - When the SQLite column is non-`NULL`:
+    - Require the SQLite storage class to match the model type (INTEGER, FLOAT, TEXT, BLOB respectively); return `CSQLITE_ERR_SQL` before coercion if incompatible.
     - If `col->null_offset != CSQLITE_NO_OFFSET`, write `is_null = false`.
     - `CSQLITE_COL_INT`: read `int64_t v = csqlite_row_int(row, col_idx)`. If `col->size == sizeof(int32_t)`, verify `INT32_MIN <= v && v <= INT32_MAX` (else return `CSQLITE_ERR_RANGE`), convert to `int32_t`, and write via `memcpy`. Otherwise write `int64_t` via `memcpy`.
     - `CSQLITE_COL_REAL`: read `double v = csqlite_row_real(row, col_idx)`. Reject values outside [-FLT_MAX, FLT_MAX] with `CSQLITE_ERR_RANGE` before narrowing to float. Write `float` (narrowed cast) or `double` via `memcpy` according to `col->size`.
@@ -147,10 +148,10 @@ csqlite_status csqlite_fetch_all_on(csqlite_conn *conn,
     - Omit the PK column from `INSERT` when `model->column_count > 1U`, or bind `csqlite_null()` for the PK column when `model->column_count == 1U`.
     - Bind every non-PK column in model order using `csqlite_query_set()`.
     - Execute via `csqlite_query_exec_on(conn, q)`.
-    - On `CSQLITE_OK`, read `int64_t new_id = csqlite_last_insert_rowid(conn)` and write it into `entity` at `pk->offset` via `memcpy` (Spec 008 guarantees `AUTOINCREMENT` PKs are `int64_t`).
+    - On `CSQLITE_OK`, require one directly inserted row; zero rows return `CSQLITE_ERR_NOT_FOUND` without modifying the entity. Then read `int64_t new_id = csqlite_last_insert_rowid(conn)` and write it into `entity` at `pk->offset` via `memcpy` (Spec 008 guarantees `AUTOINCREMENT` PKs are `int64_t`).
   - If the PK column does **not** have `CSQLITE_COL_AUTOINCREMENT`:
     - Bind all columns (including the caller-supplied PK) in model order via `csqlite_query_set()`.
-    - Execute via `csqlite_query_exec_on(conn, q)` and do not overwrite `entity`.
+    - Execute via `csqlite_query_exec_on(conn, q)` and do not overwrite `entity`. Zero directly inserted rows return `CSQLITE_ERR_NOT_FOUND`.
 - **`csqlite_find_by_id_on(conn, model, id, out_entity, out_found)` & `csqlite_find_by_id(...)`**:
   - Leave the entity untouched for invalid models. Otherwise zero the supplied entity. In both cases set `*out_found = false` if non-`NULL`.
   - Validate `conn`, `model`, `out_entity`, `out_found`.
@@ -191,7 +192,7 @@ csqlite_status csqlite_fetch_all_on(csqlite_conn *conn,
   - Require `q->kind == CSQLITE_QUERY_SELECT && q->model != NULL`; otherwise return `CSQLITE_ERR_STATE` (raw `csqlite_query_select()` queries and write queries are rejected).
   - If `max_items == 0U`, return `CSQLITE_OK` with `*out_count = 0` without executing SQL (after validating `conn` / default connection and `q`).
   - Execute via `csqlite_query_each_on(conn, q, ...)`, writing up to `max_items` rows into contiguous `struct_size`-strided slots of `out_array`.
-  - If more than `max_items` rows match, stop iteration cleanly once `max_items` slots are filled and return `CSQLITE_OK` with `*out_count = max_items`.
+  - Stop iteration immediately once `max_items` slots are filled, without stepping another row, and return `CSQLITE_OK` with `*out_count = max_items`.
   - On any execution or mapping error, reset `*out_count = 0` and return that error status.
 
 ## 5. Memory & Resource Ownership
@@ -206,13 +207,14 @@ csqlite_status csqlite_fetch_all_on(csqlite_conn *conn,
 | `csqlite_from()` with invalid `model` or OOM | `NULL` | All partial allocations freed |
 | `NULL` required arg, invalid `model`, non-`INT` PK on `find_by_id*`/`delete_by_id*`, `update*` with `< 2` columns, `max_items > 0` with `out_array == NULL`, or unterminated `TEXT` field | `CSQLITE_ERR_INVALID_ARG` | `*out_found = false`, `*out_count = 0`, `out_entity` zeroed only for valid models and non-`NULL` output; temp query freed; `csqlite_join*` latches error on `q` |
 | No active default connection, raw `csqlite_query_select` or write query in `csqlite_fetch_all*`, or row column count mismatch vs `model->column_count` | `CSQLITE_ERR_STATE` | `*out_count = 0`; temp query freed |
-| `update*` or `delete_by_id*` affects `0` rows | `CSQLITE_ERR_NOT_FOUND` | Temp query freed |
+| `create*`, `update*` or `delete_by_id*` affects `0` rows | `CSQLITE_ERR_NOT_FOUND` | Temp query freed |
 | `UNIQUE`, `NOT NULL`, `FOREIGN KEY`, or `CHECK` violation | `CSQLITE_ERR_CONSTRAINT` | Temp query freed; `entity` PK unchanged on `create*` |
-| `id` or SQL `INT` overflows `int32_t`, float overflow, embedded NUL, `TEXT` length `>= col->size`, or `BLOB` length `> col->size` | `CSQLITE_ERR_RANGE` | `*out_count = 0`; temp query freed |
+| `id` or SQL `INT` overflows `int32_t`, float overflow, NaN parameter, embedded NUL, `TEXT` length `>= col->size`, or `BLOB` length `> col->size` | `CSQLITE_ERR_RANGE` | `*out_count = 0`; temp query freed |
 | Heap allocation failure creating internal query or preparing statement | `CSQLITE_ERR_NOMEM` | `*out_count = 0`; all partial allocations freed |
-| Unexpected `NULL` in a `PRIMARY KEY` / `NOT NULL` column or other SQLite error | `CSQLITE_ERR_SQL` | `*out_count = 0`; temp query freed |
+| Unexpected `NULL` in a `PRIMARY KEY` / `NOT NULL` column, incompatible SQLite storage class, or other SQLite error | `CSQLITE_ERR_SQL` | `*out_count = 0`; temp query freed |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] Ignored INSERT leaves entity unchanged; capped fetch never steps another row; reject mismatched storage classes and NaN.
 - [x] Reject embedded NUL and both signs of float overflow. Both find-by-ID variants preserve output storage for invalid models.
 - [x] **Full CRUD lifecycle via umbrella header**: Using `#include "csqlite/csqlite.h"` on the default connection (`csqlite_connect(":memory:")` + `csqlite_sync`), verify `csqlite_create` populates generated `id`, `csqlite_find_by_id` reads back the exact struct, `csqlite_update` persists changes, `csqlite_find_all` returns rows ordered by PK ascending, and `csqlite_delete_by_id` removes the row.
 - [x] **All column types, manual PK, and nullable round-trip**: Verify `int32_t`, `int64_t`, `float`, `double`, fixed `char[N]`, fixed `BLOB`, manual non-`AUTOINCREMENT` PK insert (PK preserved), and `CSQLITE_NULLABLE` fields round-tripping `NULL` -> non-`NULL` -> `NULL` across `create`, `find_by_id`, and `update`.

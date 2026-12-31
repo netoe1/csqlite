@@ -46,7 +46,7 @@ static void test_schema_ddl_sql_generation(csqlite_test_state *state)
     TEST_ASSERT_EQ_STR(
         state,
         "CREATE TABLE IF NOT EXISTS \"users\" ("
-        "\"id\" INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "\"id\" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, "
         "\"name\" TEXT NOT NULL, "
         "\"email\" TEXT NOT NULL UNIQUE, "
         "\"age\" INTEGER NOT NULL, "
@@ -59,7 +59,7 @@ static void test_schema_ddl_sql_generation(csqlite_test_state *state)
     TEST_ASSERT_EQ_STR(
         state,
         "CREATE TABLE IF NOT EXISTS \"posts\" ("
-        "\"id\" INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "\"id\" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, "
         "\"user_id\" INTEGER NOT NULL REFERENCES \"users\"(\"id\"), "
         "\"title\" TEXT NOT NULL)",
         ddl);
