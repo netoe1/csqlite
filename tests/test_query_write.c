@@ -448,6 +448,36 @@ static void test_write_invalid_states_and_kind_guards(csqlite_test_state *state)
     TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
 }
 
+static void test_unknown_column_preserves_rows(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    csqlite_query *q = NULL;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn,
+        "CREATE TABLE t (id INTEGER); INSERT INTO t VALUES (1), (2);"));
+
+    q = csqlite_query_select("t");
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_query_column(q, "typo"));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_SQL,
+                       csqlite_query_each_on(conn, q, dummy_row_cb, NULL));
+    csqlite_query_free(q);
+
+    q = csqlite_query_update("t");
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_query_set(q, "id", csqlite_int(0)));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_where_is_not_null(q, "typo"));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_SQL, csqlite_query_exec_on(conn, q));
+    csqlite_query_free(q);
+
+    q = csqlite_query_delete("t");
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_where_is_not_null(q, "typo"));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_SQL, csqlite_query_exec_on(conn, q));
+    csqlite_query_free(q);
+
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn, "DELETE FROM t WHERE id IN (1,2)"));
+    TEST_ASSERT_EQ_INT(state, 2, csqlite_changes(conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
 void register_query_write_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "query_write");
@@ -458,4 +488,5 @@ void register_query_write_tests(csqlite_test_state *state)
     TEST_RUN(state, test_write_default_connection_and_constraints);
     TEST_RUN(state, test_write_sql_injection_blocked);
     TEST_RUN(state, test_write_invalid_states_and_kind_guards);
+    TEST_RUN(state, test_unknown_column_preserves_rows);
 }

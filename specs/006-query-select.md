@@ -168,6 +168,7 @@ const void *csqlite_row_blob(const csqlite_row *row, int col, size_t *out_size);
 | Callback returns non-`CSQLITE_OK` error `st` | `st` | Iteration stops; statement finalized |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] An unknown quoted projection must fail with `CSQLITE_ERR_SQL`.
 - [x] **SQL generation & clauses**: Verify exact SQL strings for `SELECT *`, explicit columns, `WHERE` + `AND` + `OR` + `IS NULL` + `IS NOT NULL`, `INNER JOIN` / `LEFT JOIN`, multi-column `ORDER BY`, `LIMIT` + `OFFSET`, `OFFSET`-only (`LIMIT -1 OFFSET N`), and idempotent repeated `csqlite_query_sql(q)`.
 - [x] **Live execution (`filter`, `sort`, `paginate`, `count`)**: Populate `:memory:` `users` table, run `csqlite_where_gte` + `csqlite_and_where_like` + `csqlite_order_by` + `csqlite_limit` + `csqlite_offset`, verify exact rows and verify `csqlite_count_on()` ignores `LIMIT`/`OFFSET`.
 - [x] **JOIN & NULL predicates**: Create `users` + `posts` with nullable column, verify `INNER JOIN`, `LEFT JOIN`, `csqlite_where_is_null`, `csqlite_where_is_not_null`, and qualified columns.

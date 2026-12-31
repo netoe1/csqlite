@@ -82,6 +82,7 @@ const char *csqlite_last_error(const csqlite_conn *conn);
  * Do not pass interpolated user data; use the parameterized Query Builder
  * for runtime values.
  */
+ * Use single quotes for strings. Double quotes delimit identifiers only.
 csqlite_status csqlite_exec(csqlite_conn *conn, const char *sql);
 
 /*

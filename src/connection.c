@@ -2,6 +2,10 @@
 
 #include <stdlib.h>
 
+#if SQLITE_VERSION_NUMBER < 3029000
+#error "csqlite requires SQLite 3.29.0 or newer"
+#endif
+
 /*
  * Process-wide implicit default connection used by csqlite_connect() /
  * csqlite_disconnect() / csqlite_transaction(). Kept synchronized with
@@ -92,6 +96,13 @@ csqlite_status csqlite_open(const char *path, csqlite_conn **out_conn)
     rc = sqlite3_open_v2(path, &conn->db,
                          SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL);
     if (rc != SQLITE_OK) {
+        goto fail;
+    }
+
+    /* Unknown quoted columns must never fall back to string literals. */
+    if (sqlite3_libversion_number() < 3029000 ||
+        sqlite3_db_config(conn->db, SQLITE_DBCONFIG_DQS_DML, 0, (int *)NULL) != SQLITE_OK ||
+        sqlite3_db_config(conn->db, SQLITE_DBCONFIG_DQS_DDL, 0, (int *)NULL) != SQLITE_OK) {
         goto fail;
     }
 

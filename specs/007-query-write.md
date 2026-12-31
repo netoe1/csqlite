@@ -78,6 +78,7 @@ csqlite_status csqlite_query_exec_on(csqlite_conn *conn, csqlite_query *q);
 | SQLite constraint violation (`UNIQUE`, `NOT NULL`, `FOREIGN KEY`, `CHECK`) | `CSQLITE_ERR_CONSTRAINT` | Statement finalized; temporary combined list freed |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] UPDATE and DELETE with an unknown column in IS NOT NULL return `CSQLITE_ERR_SQL` and preserve all rows.
 - [x] **SQL generation**: Verify exact SQL and `csqlite_query_param_count()` for `INSERT`, filtered `UPDATE`, unfiltered `UPDATE`, filtered `DELETE`, and unfiltered `DELETE`.
 - [x] **INSERT execution & types**: Insert rows with all 5 SQLite types (`NULL`, `INT`, `REAL`, `TEXT`, `BLOB`), verify `csqlite_last_insert_rowid()`, `csqlite_changes()`, and read back via `csqlite_query_select`.
 - [x] **UPDATE & parameter ordering**: Insert 3 rows, run `UPDATE` calling `csqlite_where_eq()` before `csqlite_query_set()`, verify `csqlite_changes() == 1` and verify updated values via `SELECT`.

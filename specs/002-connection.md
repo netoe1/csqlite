@@ -58,6 +58,7 @@ int csqlite_changes(const csqlite_conn *conn);
   - Sets `*out_conn = NULL` on entry (when `out_conn != NULL`).
   - Validates `path != NULL`, `path[0] != '\0'`, and `out_conn != NULL`.
   - Allocates `csqlite_conn` and opens the database with `sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL)`.
+  - Require SQLite 3.29.0 or newer at build and runtime. Disable double-quoted string literals for DML and DDL on each connection before use. Unsupported runtimes or configuration failures return `CSQLITE_ERR_OPEN` with the same cleanup as open failure. Use single quotes for strings in raw SQL.
   - Executes `PRAGMA foreign_keys = ON;` on the newly opened connection.
   - On success, writes the allocated pointer into `*out_conn` and returns `CSQLITE_OK`.
 - `csqlite_close(conn)`:
@@ -116,6 +117,7 @@ int csqlite_changes(const csqlite_conn *conn);
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
 - [x] **Happy path (explicit)**: Open `":memory:"`, create a table, insert a row, verify `csqlite_last_insert_rowid() == 1` and `csqlite_changes() == 1`, close cleanly.
+- [x] Reject double-quoted string literals in SELECT and CREATE TABLE AS SELECT.
 - [x] **Foreign keys enabled**: Create parent/child tables with `FOREIGN KEY`, attempt inserting an orphan child row, verify `CSQLITE_ERR_CONSTRAINT`.
 - [x] **Error paths (`csqlite_open`)**: `NULL` path, empty `""` path, `NULL` out_conn, and invalid directory path (`/nonexistent_dir_csqlite_test/db.sqlite`) all return expected error codes and leave `*out_conn == NULL`.
 - [x] **Error paths (`csqlite_exec` & `csqlite_last_error`)**: `NULL` conn, `NULL` sql, empty `""` sql, invalid SQL syntax returns `CSQLITE_ERR_SQL` and populates non-empty `csqlite_last_error(conn)`; `csqlite_last_error(NULL)` returns `"no active connection"`.

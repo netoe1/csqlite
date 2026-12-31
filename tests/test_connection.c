@@ -154,6 +154,17 @@ static void test_default_connect_invalid_args_and_close_sync(csqlite_test_state 
     TEST_ASSERT(state, csqlite_default_conn() == NULL);
 }
 
+static void test_strict_sql_quotes(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn, "SELECT 'literal'"));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_SQL, csqlite_exec(conn, "SELECT \"literal\""));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_SQL,
+                       csqlite_exec(conn, "CREATE TABLE t AS SELECT \"literal\""));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
 void register_connection_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "connection");
@@ -164,4 +175,5 @@ void register_connection_tests(csqlite_test_state *state)
     TEST_RUN(state, test_null_safe_helpers);
     TEST_RUN(state, test_default_connect_and_disconnect);
     TEST_RUN(state, test_default_connect_invalid_args_and_close_sync);
+    TEST_RUN(state, test_strict_sql_quotes);
 }

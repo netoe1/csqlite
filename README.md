@@ -67,7 +67,7 @@ sequenceDiagram
 
 - **Compiler**: `gcc` or `clang` with C11 support
 - **Build tool**: GNU `make`
-- **Dependency**: `libsqlite3` development package (e.g., `sudo apt install libsqlite3-dev` on Debian/Ubuntu)
+- **Dependency**: SQLite 3.29.0 or newer, including the `libsqlite3` development package (e.g., `sudo apt install libsqlite3-dev` on Debian/Ubuntu)
 
 ## Build & Test
 
