@@ -280,6 +280,29 @@ static void test_schema_rejects_invalid_fk_and_nullable_combos(csqlite_test_stat
     TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_model_validate(&m));
 }
 
+static void test_overlapping_storage(csqlite_test_state *state)
+{
+    csqlite_column cols[] = { SchemaUser_columns[0], SchemaUser_columns[4],
+                              SchemaUser_columns[6] };
+    csqlite_model model = SchemaUser_model;
+    model.columns = cols;
+    model.column_count = 3;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_model_validate(&model));
+
+    cols[1].offset = sizeof(int64_t) - 1U;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_model_validate(&model));
+    cols[1] = SchemaUser_columns[4];
+    cols[1].null_offset = cols[1].offset;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_model_validate(&model));
+    cols[1].null_offset = cols[2].offset;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_model_validate(&model));
+    cols[1].null_offset = cols[2].null_offset;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_model_validate(&model));
+    cols[1].null_offset = CSQLITE_NO_OFFSET;
+    cols[2].null_offset = cols[0].offset;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_INVALID_ARG, csqlite_model_validate(&model));
+}
+
 void register_schema_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "schema");
@@ -289,4 +312,5 @@ void register_schema_tests(csqlite_test_state *state)
     TEST_RUN(state, test_schema_rejects_missing_or_multiple_pk_and_bad_autoinc);
     TEST_RUN(state, test_schema_rejects_invalid_offsets_sizes_and_flags);
     TEST_RUN(state, test_schema_rejects_invalid_fk_and_nullable_combos);
+    TEST_RUN(state, test_overlapping_storage);
 }

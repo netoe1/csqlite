@@ -79,6 +79,16 @@ static bool col_nullable_valid(const csqlite_model *model,
     return field_fits_struct(model->struct_size, col->null_offset, sizeof(bool));
 }
 
+/* Both ranges have already passed field_fits_struct, so their ends fit size_t. */
+static bool overlaps_column(size_t offset, size_t size, const csqlite_column *other)
+{
+    if (offset < other->offset + other->size && other->offset < offset + size) {
+        return true;
+    }
+    return other->null_offset != CSQLITE_NO_OFFSET &&
+           offset < other->null_offset + sizeof(bool) && other->null_offset < offset + size;
+}
+
 static bool validate_column(const csqlite_model *model,
                             const csqlite_column *col,
                             size_t index,
@@ -88,12 +98,6 @@ static bool validate_column(const csqlite_model *model,
 
     if (!csqlite_ident_is_valid(col->name)) {
         return false;
-    }
-
-    for (prev = 0; prev < index; prev++) {
-        if (col_names_equal_ci(model->columns[prev].name, col->name)) {
-            return false;
-        }
     }
 
     if (!col_type_and_size_valid(col)) {
@@ -123,6 +127,22 @@ static bool validate_column(const csqlite_model *model,
 
     if (!col_fk_valid(col) || !col_nullable_valid(model, col)) {
         return false;
+    }
+
+    if (col->null_offset != CSQLITE_NO_OFFSET &&
+        col->null_offset < col->offset + col->size &&
+        col->offset < col->null_offset + sizeof(bool)) {
+        return false;
+    }
+
+    for (prev = 0; prev < index; prev++) {
+        const csqlite_column *other = &model->columns[prev];
+        if (col_names_equal_ci(other->name, col->name) ||
+            overlaps_column(col->offset, col->size, other) ||
+            (col->null_offset != CSQLITE_NO_OFFSET &&
+             overlaps_column(col->null_offset, sizeof(bool), other))) {
+            return false;
+        }
     }
 
     return true;

@@ -120,7 +120,7 @@ typedef struct csqlite_model {
 
 /*
  * Validates `model` and every column descriptor (names, case-insensitive
- * uniqueness, single PK, types, sizes, struct bounds, flags, FKs, null offsets).
+ * uniqueness, single PK, types, sizes, struct bounds, flags, FKs, non-overlapping fields and null indicators).
  * Returns CSQLITE_OK if valid, or CSQLITE_ERR_INVALID_ARG otherwise.
  */
 csqlite_status csqlite_model_validate(const csqlite_model *model);

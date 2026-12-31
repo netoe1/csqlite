@@ -94,6 +94,7 @@ const char *csqlite_col_type_sql(csqlite_col_type type);
       - `CSQLITE_COL_REAL`: `sizeof(float)` or `sizeof(double)`
       - `CSQLITE_COL_TEXT`: `>= 2U` (at least 1 character plus NUL terminator)
       - `CSQLITE_COL_BLOB`: `>= 1U`
+    - All field and nullable indicator byte ranges must be pairwise disjoint, including each field and its own indicator. Reject overlaps with `CSQLITE_ERR_INVALID_ARG`. Adjacent ranges are valid.
     - Overflow-safe struct bounds: `col->offset <= model->struct_size && col->size <= model->struct_size - col->offset`.
     - No unknown flag bits outside `PRIMARY_KEY | AUTOINCREMENT | NOT_NULL | UNIQUE`.
     - If `CSQLITE_COL_AUTOINCREMENT` is set, `CSQLITE_COL_PRIMARY_KEY` must also be set and `col->type == CSQLITE_COL_INT && col->size == sizeof(int64_t)`.
@@ -121,6 +122,7 @@ const char *csqlite_col_type_sql(csqlite_col_type type);
 | Lookup miss or `NULL` arg in `_pk` / `_find_col` / `_type_sql` | `NULL` | None |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] Reject overlapping fields, shared indicators and indicators inside any field.
 - [x] **Valid declarative models**: Define `User` and `Post` using `CSQLITE_MODEL`, `CSQLITE_PK`, `CSQLITE_TEXT`, `CSQLITE_INT`, `CSQLITE_REAL`, `CSQLITE_BLOB`, `CSQLITE_FK`, and `CSQLITE_NULLABLE`; validate both (`CSQLITE_OK`), verify `_pk()`, `_find_col()`, `_type_sql()`, and exact `offsetof`/`sizeof` metadata.
 - [x] **Null, empty, and invalid identifiers**: Reject `NULL` model, `NULL` columns, `column_count == 0`, `struct_size == 0`, invalid/injection `table_name`, invalid/injection column `name`, and `NULL`/missing lookups.
 - [x] **Duplicate columns (case-insensitive)**: Reject exact duplicate `"email"` and case-insensitive duplicate `"Email"` vs `"email"`.
