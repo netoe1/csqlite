@@ -12,6 +12,7 @@
  */
 struct csqlite_conn {
     sqlite3 *db;
+    bool in_tx_callback;
 };
 
 /*

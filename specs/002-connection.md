@@ -63,6 +63,7 @@ int csqlite_changes(const csqlite_conn *conn);
   - On success, writes the allocated pointer into `*out_conn` and returns `CSQLITE_OK`.
 - `csqlite_close(conn)`:
   - If `conn == NULL`, returns `CSQLITE_OK` (no-op).
+  - During a transaction callback, reject closing its connection with `CSQLITE_ERR_STATE`, including through disconnect.
   - Calls `sqlite3_close(conn->db)`. If `SQLITE_BUSY` is returned (e.g., unfinalized statements), leaves `conn` intact and returns `CSQLITE_ERR_STATE`.
   - If `conn == csqlite_default_conn()`, clears the internal default connection pointer to `NULL` before freeing `conn` so it never dangles.
   - On success, sets `conn->db = NULL`, frees `conn`, and returns `CSQLITE_OK`.
@@ -116,8 +117,8 @@ int csqlite_changes(const csqlite_conn *conn);
 | SQL syntax/runtime error in `csqlite_exec` | `CSQLITE_ERR_SQL` | SQLite error string freed |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
-- [x] **Happy path (explicit)**: Open `":memory:"`, create a table, insert a row, verify `csqlite_last_insert_rowid() == 1` and `csqlite_changes() == 1`, close cleanly.
 - [x] Reject double-quoted string literals in SELECT and CREATE TABLE AS SELECT.
+- [x] **Happy path (explicit)**: Open `":memory:"`, create a table, insert a row, verify `csqlite_last_insert_rowid() == 1` and `csqlite_changes() == 1`, close cleanly.
 - [x] **Foreign keys enabled**: Create parent/child tables with `FOREIGN KEY`, attempt inserting an orphan child row, verify `CSQLITE_ERR_CONSTRAINT`.
 - [x] **Error paths (`csqlite_open`)**: `NULL` path, empty `""` path, `NULL` out_conn, and invalid directory path (`/nonexistent_dir_csqlite_test/db.sqlite`) all return expected error codes and leave `*out_conn == NULL`.
 - [x] **Error paths (`csqlite_exec` & `csqlite_last_error`)**: `NULL` conn, `NULL` sql, empty `""` sql, invalid SQL syntax returns `CSQLITE_ERR_SQL` and populates non-empty `csqlite_last_error(conn)`; `csqlite_last_error(NULL)` returns `"no active connection"`.

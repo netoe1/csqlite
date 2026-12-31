@@ -58,7 +58,8 @@ bool csqlite_in_transaction(const csqlite_conn *conn);
   - Returns `CSQLITE_ERR_INVALID_ARG` if `conn == NULL`, `conn->db == NULL`, or `fn == NULL` (without calling `fn`).
   - Calls `csqlite_begin(conn)`. If `begin` fails (e.g., already in a transaction -> `CSQLITE_ERR_STATE`), returns that status immediately without invoking `fn`.
   - Invokes `st = fn(conn, ctx)` inside the active transaction (`ctx` may be `NULL`).
-  - If `st == CSQLITE_OK`, calls `csqlite_commit(conn)` and returns the commit status.
+  - The callback borrows the connection. Closing it directly or via disconnect returns `CSQLITE_ERR_STATE` until the callback returns.
+  - If `st == CSQLITE_OK`, calls `csqlite_commit(conn)` and returns the commit status. On commit failure attempt rollback if still active, preserving the commit error.
   - If `st != CSQLITE_OK`, checks `csqlite_in_transaction(conn)` and calls `csqlite_rollback(conn)` if still active, then returns the callback's original status `st`.
 - `csqlite_transaction(fn, ctx)`:
   - Returns `CSQLITE_ERR_INVALID_ARG` if `fn == NULL`.
@@ -81,6 +82,7 @@ bool csqlite_in_transaction(const csqlite_conn *conn);
 | SQLite failure executing transaction statement | Mapped `csqlite_status` | Error message available via `csqlite_last_error()` |
 
 ## 7. Automated Regression Test Cases & Acceptance Criteria
+- [x] Verify deferred FK commit failure rolls back and both close paths reject callback attempts without invalidating the handle.
 - [x] **Commit persists changes**: Begin transaction, insert a row, verify `csqlite_in_transaction() == true`, commit, verify `csqlite_in_transaction() == false`, verify the row persists.
 - [x] **Rollback reverts changes**: Begin transaction, insert a row, rollback, verify `csqlite_in_transaction() == false`, verify the row was reverted.
 - [x] **Invalid state transitions**: Commit/rollback outside a transaction return `CSQLITE_ERR_STATE`; calling `csqlite_begin()` twice returns `CSQLITE_ERR_STATE` and leaves the first transaction active.

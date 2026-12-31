@@ -140,6 +140,10 @@ csqlite_status csqlite_close(csqlite_conn *conn)
         return CSQLITE_OK;
     }
 
+    if (conn->in_tx_callback) {
+        return CSQLITE_ERR_STATE;
+    }
+
     if (conn->db != NULL) {
         rc = sqlite3_close(conn->db);
         if (rc != SQLITE_OK) {
@@ -260,18 +264,24 @@ csqlite_status csqlite_transaction_on(csqlite_conn *conn,
         return CSQLITE_ERR_INVALID_ARG;
     }
 
+    if (conn->in_tx_callback) {
+        return CSQLITE_ERR_STATE;
+    }
+
     st = csqlite_begin(conn);
     if (st != CSQLITE_OK) {
         return st;
     }
 
+    conn->in_tx_callback = true;
     st = fn(conn, ctx);
+    conn->in_tx_callback = false;
     if (st == CSQLITE_OK) {
-        return csqlite_commit(conn);
+        st = csqlite_commit(conn);
     }
 
-    /* Roll back on any callback failure and preserve the callback's status. */
-    if (csqlite_in_transaction(conn)) {
+    /* Deferred constraints can leave a failed COMMIT active. Preserve the first error. */
+    if (st != CSQLITE_OK && csqlite_in_transaction(conn)) {
         (void)csqlite_rollback(conn);
     }
     return st;

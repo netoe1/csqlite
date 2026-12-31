@@ -13,7 +13,9 @@
 typedef struct csqlite_conn csqlite_conn;
 
 /*
- * Callback function type used by automatic transaction helpers.
+ * Transaction callbacks borrow the connection until they return.
+ * Closing it directly or via csqlite_disconnect() returns CSQLITE_ERR_STATE.
+ * A failed commit triggers rollback if still active and returns the commit error.
  * Returning CSQLITE_OK commits the transaction; any other status triggers
  * an automatic rollback and is returned back to the caller.
  */
@@ -31,7 +33,8 @@ csqlite_status csqlite_connect(const char *path);
 /*
  * Closes the implicit default database connection.
  * Passing when disconnected is a safe no-op that returns CSQLITE_OK.
- * Returns CSQLITE_ERR_STATE if SQLite reports active/unfinalized statements,
+ * Returns CSQLITE_ERR_STATE during a transaction callback on this connection
+ * or if SQLite reports active/unfinalized statements,
  * leaving the default connection intact.
  */
 csqlite_status csqlite_disconnect(void);
@@ -64,7 +67,8 @@ csqlite_status csqlite_open(const char *path, csqlite_conn **out_conn);
  * Passing NULL is a safe no-op that returns CSQLITE_OK.
  * If `conn` happens to be the active default connection, the default pointer
  * is also cleared to NULL on success.
- * Returns CSQLITE_ERR_STATE if SQLite reports active/unfinalized statements,
+ * Returns CSQLITE_ERR_STATE during a transaction callback on this connection
+ * or if SQLite reports active/unfinalized statements,
  * leaving `conn` open so the caller can finalize statements and retry.
  */
 csqlite_status csqlite_close(csqlite_conn *conn);
@@ -78,11 +82,11 @@ csqlite_status csqlite_close(csqlite_conn *conn);
 const char *csqlite_last_error(const csqlite_conn *conn);
 
 /*
+ * Use single quotes for strings. Double quotes delimit identifiers only.
  * Executes non-parameterized SQL (intended for DDL statements and pragmas).
  * Do not pass interpolated user data; use the parameterized Query Builder
  * for runtime values.
  */
- * Use single quotes for strings. Double quotes delimit identifiers only.
 csqlite_status csqlite_exec(csqlite_conn *conn, const char *sql);
 
 /*

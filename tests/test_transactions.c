@@ -207,6 +207,47 @@ static void test_transaction_default_connection_and_errors(csqlite_test_state *s
     TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_disconnect());
 }
 
+static csqlite_status insert_orphan(csqlite_conn *conn, void *ctx)
+{
+    (void)ctx;
+    return csqlite_exec(conn, "INSERT INTO child VALUES(1)");
+}
+
+static void test_deferred_commit_rollback(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn,
+        "CREATE TABLE parent(id INTEGER PRIMARY KEY);"
+        "CREATE TABLE child(pid REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);"));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_ERR_CONSTRAINT,
+                       csqlite_transaction_on(conn, insert_orphan, NULL));
+    TEST_ASSERT(state, !csqlite_in_transaction(conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_exec(conn, "DELETE FROM child"));
+    TEST_ASSERT_EQ_INT(state, 0, csqlite_changes(conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+}
+
+static csqlite_status try_close(csqlite_conn *conn, void *ctx)
+{
+    csqlite_status st = ctx == NULL ? csqlite_close(conn) : csqlite_disconnect();
+    return st == CSQLITE_ERR_STATE ? CSQLITE_OK : CSQLITE_ERR_INTERNAL;
+}
+
+static void test_reject_callback_close(csqlite_test_state *state)
+{
+    csqlite_conn *conn = NULL;
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_open(":memory:", &conn));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_transaction_on(conn, try_close, NULL));
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_close(conn));
+
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_connect(":memory:"));
+    conn = csqlite_default_conn();
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_transaction(try_close, &conn));
+    TEST_ASSERT(state, csqlite_default_conn() == conn);
+    TEST_ASSERT_EQ_INT(state, CSQLITE_OK, csqlite_disconnect());
+}
+
 void register_transaction_tests(csqlite_test_state *state)
 {
     TEST_SUITE_BEGIN(state, "transactions");
@@ -217,4 +258,6 @@ void register_transaction_tests(csqlite_test_state *state)
     TEST_RUN(state, test_transaction_callback_commits_on_ok);
     TEST_RUN(state, test_transaction_callback_rolls_back_on_error);
     TEST_RUN(state, test_transaction_default_connection_and_errors);
+    TEST_RUN(state, test_deferred_commit_rollback);
+    TEST_RUN(state, test_reject_callback_close);
 }
